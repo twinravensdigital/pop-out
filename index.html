@@ -82,7 +82,7 @@ button{font:inherit;color:inherit}
     <button class="tool" id="outlineBtn" type="button">Boost 3D</button>
     <button class="tool" id="dailyBtn" type="button">Daily picture</button>
     <button class="tool" id="galBtn" type="button">Collection</button>
-    <button class="tool" id="fsBtn" type="button">Full screen</button>
+    <button class="tool" id="lbBtn" type="button" hidden>Leaderboard</button>
     <button class="tool" id="setBtn" type="button">Settings</button>
   </div>
 
@@ -98,6 +98,17 @@ button{font:inherit;color:inherit}
     .adbox small{margin-top:6px;font:500 13px/1.3 var(--body)}
     .setlist{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
     .setlist .tool{width:100%;min-height:50px;font-size:16px}
+    .lbtabs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:0 0 10px}
+    .lbtabs .tool{min-height:38px;padding:2px 12px;font-size:13px}
+    .lblist{list-style:none;margin:0 0 10px;padding:3px;max-height:44vh;overflow:auto;text-align:left}
+    .lblist li{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;font:500 15px/1.2 var(--body)}
+    .lblist li:nth-child(odd){background:rgba(255,255,255,.04)}
+    .lblist li.me{background:rgba(255,60,172,.22);outline:2px solid var(--pink)}
+    .lblist b{color:var(--yellow);font:400 13px/1.2 var(--display)}
+    .lblist i{font:700 15px/1.2 var(--body);font-style:normal;color:var(--teal)}
+    .lbnote{margin:0 0 8px;font:500 13px/1.3 var(--body);color:var(--soft)}
+    .nameIn{width:100%;min-height:50px;margin:0 0 6px;padding:0 12px;border:2px solid var(--soft);border-radius:12px;background:#0b0725;color:var(--ink);font:500 18px/1 var(--body)}
+    .err{min-height:18px;margin:0 0 8px;font:500 13px/1.3 var(--body);color:var(--pink)}
     .gal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
     .tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:2px solid #3a2f8a;border-radius:10px;background:#0b0725;font:500 11px/1.1 var(--body);color:var(--soft)}
     .tile.on{border-color:var(--teal);color:var(--ink)}
@@ -112,6 +123,7 @@ button{font:inherit;color:inherit}
       <div class="setlist">
         <button class="tool" id="muteBtn" type="button" aria-pressed="false">Sound on</button>
         <button class="tool" id="modeBtn" type="button" aria-pressed="false">Cross-eyed mode</button>
+        <button class="tool" id="fsBtn" type="button">Full screen (or double-tap the picture)</button>
         <button class="tool" id="helpBtn" type="button">How to see it</button>
       </div>
       <button class="go" id="setClose" type="button">Done</button>
@@ -169,6 +181,32 @@ button{font:inherit;color:inherit}
       <p id="overSub">Best: 0</p>
       <button class="go" id="revive" type="button" style="background:var(--teal);margin-bottom:10px" hidden>Keep score + 2 lives</button>
       <button class="go" id="again" type="button">Start over (score resets)</button>
+    </div>
+  </div>
+  <div class="modal" id="lbModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="lbTitle" style="text-align:center">
+      <h2 id="lbTitle">Leaderboard</h2>
+      <div class="lbtabs" id="lbTabs">
+        <button class="tool" type="button" data-k="all" aria-pressed="true">All-time</button>
+        <button class="tool" type="button" data-k="week" aria-pressed="false">This week</button>
+        <button class="tool" type="button" data-k="streak" aria-pressed="false">Daily streak</button>
+      </div>
+      <p class="lbnote" id="lbNote"></p>
+      <ol class="lblist" id="lbList"></ol>
+      <p class="lbnote" id="lbMe"></p>
+      <p class="lbnote" id="lbName"></p>
+      <button class="tool" id="lbChange" type="button" style="margin-bottom:12px">Change name</button>
+      <button class="go" id="lbClose" type="button">Back to play</button>
+    </div>
+  </div>
+  <div class="modal" id="nameModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="nameTitle" style="text-align:center">
+      <h2 id="nameTitle">Pick a name</h2>
+      <p>Join the leaderboard. Your name and scores are shown to other players, so keep it friendly and don't use your real name.</p>
+      <input class="nameIn" id="nameIn" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Leaderboard name">
+      <div class="err" id="nameErr" role="alert"></div>
+      <button class="go" id="nameSave" type="button">Save name</button>
+      <button class="tool" id="nameNo" type="button" style="margin-top:10px">Not now</button>
     </div>
   </div>
 </main>
@@ -302,6 +340,73 @@ const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() +
 function hash(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 const liveStreak = () => { const y = new Date(); y.setDate(y.getDate() - 1); return won === dayKey() || won === dayKey(y) ? streak : 0; };
 let combo = 0, revived = false, shown = false, cross = false, round = 0, score = 0, lives = 3, target = '', seed = 1, answered = false, peeked = false, daily = false, muted = false, actx = null;
+
+/* ---------- shared leaderboard (Supabase). Leave url and key empty and the whole feature stays hidden. ---------- */
+const LB = { url: '', key: '' };   // url like https://abcd1234.supabase.co  and the project's public "anon" key (safe to ship; the SQL file locks the table down)
+const lbOn = !!(LB.url && LB.key);
+let pid = '', pname = '', lbKind = 'all', pend = null;
+try { pid = localStorage.getItem('popout_pid') || ''; pname = localStorage.getItem('popout_name') || ''; pend = JSON.parse(localStorage.getItem('popout_pend') || 'null'); } catch (e) {}
+if (!pid) { pid = window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === 'x' ? r : (r & 3 | 8)).toString(16); }); try { localStorage.setItem('popout_pid', pid); } catch (e) {} }
+const NAME_RE = /^[A-Za-z0-9 _-]{3,14}$/;
+async function lbCall(fn, body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
+  try {
+    const res = await fetch(LB.url + '/rest/v1/rpc/' + fn, { method: 'POST', signal: ctl.signal, headers: { apikey: LB.key, Authorization: 'Bearer ' + LB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error('http ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+function askName() {
+  return new Promise((resolve) => {
+    const m = $('nameModal'), inp = $('nameIn'), err = $('nameErr');
+    inp.value = pname; err.textContent = ''; m.hidden = false; setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+    const done = (v) => { m.hidden = true; $('nameSave').onclick = $('nameNo').onclick = null; resolve(v); };
+    $('nameSave').onclick = () => {
+      const v = inp.value.trim().replace(/\s+/g, ' ');
+      if (!NAME_RE.test(v)) { err.textContent = 'Use 3 to 14 letters, numbers, spaces, - or _'; return; }
+      pname = v; try { localStorage.setItem('popout_name', v); } catch (e) {} done(true);
+    };
+    $('nameNo').onclick = () => done(false);
+  });
+}
+const ensureName = () => (pname ? Promise.resolve(true) : askName());
+async function lbSubmit(sc, rounds) {
+  if (!lbOn || !pname) return null;
+  if (pend && pend.score > sc) { sc = pend.score; rounds = pend.rounds; }   // an earlier score that never got through
+  try {
+    const r = await lbCall('submit_score', { p_id: pid, p_name: pname, p_score: sc, p_rounds: rounds, p_streak: liveStreak() });
+    pend = null; try { localStorage.removeItem('popout_pend'); } catch (e) {}
+    return r && r[0] || null;
+  } catch (e) {
+    if (/http 400/.test(String(e && e.message))) { pname = ''; try { localStorage.removeItem('popout_name'); } catch (x) {} return { badName: true }; }   // the server did not accept the name
+    if (sc > 0 && (!pend || sc > pend.score)) { pend = { score: sc, rounds }; try { localStorage.setItem('popout_pend', JSON.stringify(pend)); } catch (x) {} }
+    return null;
+  }
+}
+async function lbAfterGame() {
+  if (!lbOn || score <= 0) return;
+  if (!(await ensureName())) return;
+  const r = await lbSubmit(score, round);
+  if (r && r.badName) { $('overSub').textContent += ' · That name is not allowed. Pick another from the Leaderboard.'; return; }
+  if (r && !$('overModal').hidden) $('overSub').textContent += ' · #' + r.week_rank + ' this week · #' + r.all_rank + ' all-time';
+}
+async function showBoard(kind) {
+  lbKind = kind; document.querySelectorAll('#lbTabs .tool').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === kind)));
+  const ul = $('lbList'), me = $('lbMe'); ul.textContent = ''; me.textContent = 'Loading…';
+  $('lbNote').textContent = kind === 'week' ? 'Resets every Monday (UTC).' : kind === 'streak' ? 'Days in a row on the daily picture.' : 'Best endless-mode score.';
+  try {
+    const rows = await lbCall('get_leaderboard', { p_kind: kind, p_id: pid });
+    if (lbKind !== kind) return;
+    me.textContent = rows.length ? '' : 'No scores yet. Be the first!';
+    for (const r of rows) {
+      const li = document.createElement('li'), a = document.createElement('b'), n = document.createElement('span'), v = document.createElement('i');
+      if (r.me) li.className = 'me';
+      a.textContent = '#' + r.rank; n.textContent = r.name; v.textContent = r.score;   // textContent only: names come from other players
+      li.append(a, n, v); ul.appendChild(li);
+    }
+  } catch (e) { if (lbKind === kind) me.textContent = "Can't reach the leaderboard. Check your connection."; }
+}
+function openBoard() { $('lbName').textContent = pname ? 'Playing as ' + pname : 'No name yet, so your scores are not posted.'; $('lbChange').textContent = pname ? 'Change name' : 'Pick a name'; $('lbModal').hidden = false; showBoard(lbKind); }
 
 /* sound + haptics (no audio files; tiny synth beeps) */
 function sfx(kind) {
@@ -517,9 +622,10 @@ function finishDaily(ok) {
     $('dTitle').textContent = ok ? 'Daily solved!' : 'Missed today';
     $('dSub').textContent = ok ? (liveStreak() + '-day streak. New picture tomorrow.') : 'New picture tomorrow. Your streak waits for your next win.';
     $('dailyModal').hidden = false; hud();
+    if (lbOn && ok) ensureName().then((got) => { if (got) lbSubmit(0, 0); });
   }, 1500);
 }
-function over() { $('revive').hidden = revived || round < 2; $('revive').textContent = 'Keep score + 2 lives'; $('overScore').textContent = score; $('overSub').textContent = 'Best: ' + best + ' · rounds: ' + round + ($('revive').hidden ? '' : ' · watch an ad to keep this score going'); $('overModal').hidden = false; }
+function over() { lbAfterGame(); $('revive').hidden = revived || round < 2; $('revive').textContent = 'Keep score + 2 lives'; $('overScore').textContent = score; $('overSub').textContent = 'Best: ' + best + ' · rounds: ' + round + ($('revive').hidden ? '' : ' · watch an ad to keep this score going'); $('overModal').hidden = false; }
 function restart() { round = 0; score = 0; lives = 3; combo = 0; revived = false; $('again').disabled = false; $('overModal').hidden = true; $('dailyModal').hidden = true; nextRound(); }
 
 $('again').addEventListener('click', () => {
@@ -543,6 +649,11 @@ function openGallery() {
   $('galModal').hidden = false;
 }
 $('galBtn').addEventListener('click', openGallery);
+$('lbBtn').hidden = !lbOn;
+$('lbBtn').addEventListener('click', openBoard);
+$('lbClose').addEventListener('click', () => { $('lbModal').hidden = true; });
+document.querySelectorAll('#lbTabs .tool').forEach((b) => b.addEventListener('click', () => showBoard(b.dataset.k)));
+$('lbChange').addEventListener('click', () => askName().then((ok) => { if (!ok) return; $('lbName').textContent = 'Playing as ' + pname; lbSubmit(0, 0).then((r) => { if (r && r.badName) $('lbName').textContent = 'That name is not allowed. Pick another.'; showBoard(lbKind); }); }));
 /* Full screen: the picture fills the whole display, nothing else on screen. "Done looking" goes back to the answer buttons. */
 function setFs(on) {
   fs = on; document.body.classList.toggle('fs', on); $('fsExit').hidden = !on;
@@ -550,7 +661,7 @@ function setFs(on) {
   try { if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
   window.scrollTo(0, 0); layout(); if (target) { render(); if (answered) reveal(); }
 }
-$('fsBtn').addEventListener('click', () => setFs(true));
+$('fsBtn').addEventListener('click', () => { $('setModal').hidden = true; setFs(true); });
 let lastTap = { t: 0, x: 0, y: 0 };
 cv.addEventListener('pointerup', (e) => {
   const now = Date.now();

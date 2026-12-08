@@ -15,7 +15,8 @@
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);-webkit-tap-highlight-color:transparent}
 body{background:radial-gradient(120% 70% at 50% 0%,var(--bg2),var(--bg) 70%) fixed;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(env(safe-area-inset-bottom,0px) + 16px)}
-main{max-width:540px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+@media (max-width:480px){body{padding-left:6px;padding-right:6px}.frame{padding:4px!important;border-width:2px!important}}
+main{max-width:600px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 button{font:inherit;color:inherit}
 </style>
@@ -209,17 +210,25 @@ function placeholderAd() {
 }
 
 /* ---------- picture generation ---------- */
-const cv = $('cv'), ctx = cv.getContext('2d');
-let iw = 180, ih = 150, px = 2, E = 76, depthCv = null;
+const cv = $('cv'), view = cv.getContext('2d');
+const buf = document.createElement('canvas'), ctx = buf.getContext('2d'); // dots are drawn small here, then scaled up in whole device pixels
+let iw = 180, ih = 150, cell = 2, E = 76, depthCv = null;
 const MU = 1 / 3;
 const sepOf = (z) => Math.round((1 - MU * z) * E / (2 - MU * z));
 
+/* Every dot must be the same whole number of DEVICE pixels wide. On phones the pixel ratio is often fractional (2.625, 2.75...), so a
+   dot of "2 CSS px" lands on 5 or 6 device pixels unevenly, which wrecks the matching dot columns your eyes lock onto. */
 function layout() {
-  const avail = Math.min(window.innerWidth - 24 - 22, 500);
-  px = avail > 440 ? 3 : 2;
-  iw = Math.floor(avail / px); ih = Math.round(iw * 0.82); E = Math.round(iw * 0.42);
-  cv.width = iw; cv.height = ih; cv.style.width = iw * px + 'px'; cv.style.height = ih * px + 'px';
+  const dpr = window.devicePixelRatio || 1;
+  const avail = Math.min($('cv').parentElement.parentElement.clientWidth - 14, 560); // CSS px the picture may fill
+  const phone = avail < 440;
+  cell = Math.max(2, Math.round((phone ? 2.4 : 2.8) * dpr)); // device px per dot (about 2.4 CSS px on a phone, bigger than before)
+  iw = Math.floor(avail * dpr / cell); ih = Math.round(iw * (phone ? 0.95 : 0.82)); E = Math.round(iw * 0.42);
+  buf.width = iw; buf.height = ih;
+  cv.width = iw * cell; cv.height = ih * cell;
+  cv.style.width = (iw * cell / dpr) + 'px'; cv.style.height = (ih * cell / dpr) + 'px';
 }
+function blit() { view.imageSmoothingEnabled = false; view.drawImage(buf, 0, 0, cv.width, cv.height); }
 function palette(r) {
   if (round < 6) return () => [Math.floor(r() * 256), Math.floor(r() * 256), Math.floor(r() * 256)];
   const a = [[255, 60, 172], [45, 226, 200]], b = [[255, 225, 77], [90, 70, 220]];
@@ -273,6 +282,7 @@ function render() {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, iw, 14);
   ctx.fillStyle = '#fff7ec';
   for (const sx of [gx - g / 2, gx + g / 2]) { ctx.beginPath(); ctx.arc(sx, gy, 2.6, 0, 6.2832); ctx.fill(); }
+  blit();
 }
 
 /* ---------- game flow ---------- */
@@ -300,6 +310,7 @@ function nextRound(dailyMode) {
 function reveal() {
   const prev = ctx.getImageData(0, 0, iw, ih);
   ctx.globalAlpha = 0.7; ctx.drawImage(depthCv, 0, 14, iw, ih - 14, 0, 14, iw, ih - 14); ctx.globalAlpha = 1;
+  blit();
   return prev;
 }
 function peek() {

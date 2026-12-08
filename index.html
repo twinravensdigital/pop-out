@@ -45,11 +45,19 @@ button{font:inherit;color:inherit}
     .flash{position:absolute;left:8px;right:8px;bottom:8px;padding:10px 12px;border-radius:0 0 8px 8px;text-align:center;font:400 20px/1.1 var(--display);background:rgba(11,7,37,.88);transition:opacity .2s}
     .flash.off{opacity:0;pointer-events:none}
     .flash.ok{color:var(--teal)}.flash.bad{color:var(--pink)}
+    body.fs{padding:0;overflow:hidden}
+    body.fs main>:not(.frame):not(.modal){display:none}
+    body.fs .frame{position:fixed;inset:0;z-index:3;padding:0;border:0!important;border-radius:0;box-shadow:none;background:#000}
+    body.fs canvas{border-radius:0;margin:0 auto}
+    body.fs .flash{display:none}
+    .fsx{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);min-height:44px;padding:4px 18px;border:2px solid var(--soft);border-radius:999px;background:rgba(11,7,37,.78);font:700 14px/1 var(--body);cursor:pointer;z-index:4}
+    .fsx[hidden]{display:none}
     .tip{margin:0;text-align:center;font:500 14px/1.35 var(--body);color:var(--soft)}
   </style>
   <div class="frame">
     <canvas id="cv" aria-label="Hidden 3D picture made of random dots. Relax your eyes to see a shape."></canvas>
     <div class="flash off" id="flash" role="status" aria-live="polite"></div>
+    <button class="fsx" id="fsExit" type="button" hidden>Done looking</button>
   </div>
   <p class="tip" id="tip">Hold the screen close, look <em>through</em> it, pull back slowly.</p>
 
@@ -71,7 +79,10 @@ button{font:inherit;color:inherit}
   <div class="opts" id="opts"></div>
   <div class="tools">
     <button class="tool" id="hintBtn" type="button">Rule out 2 (watch ad)</button>
+    <button class="tool" id="outlineBtn" type="button">Show outline (watch ad)</button>
     <button class="tool" id="dailyBtn" type="button">Daily picture</button>
+    <button class="tool" id="galBtn" type="button">Collection</button>
+    <button class="tool" id="fsBtn" type="button">Full screen</button>
     <button class="tool" id="muteBtn" type="button" aria-pressed="false">Sound on</button>
     <button class="tool" id="modeBtn" type="button" aria-pressed="false">Cross-eyed mode</button>
     <button class="tool" id="helpBtn" type="button">How to see it</button>
@@ -87,6 +98,10 @@ button{font:inherit;color:inherit}
     .card p{margin:0 0 14px;font:500 15px/1.4 var(--body);color:var(--soft)}
     .adbox{display:flex;flex-direction:column;align-items:center;justify-content:center;height:150px;margin:0 0 14px;border:2px dashed var(--soft);border-radius:12px;font:400 18px/1.2 var(--display);color:var(--soft)}
     .adbox small{margin-top:6px;font:500 13px/1.3 var(--body)}
+    .gal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
+    .tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:2px solid #3a2f8a;border-radius:10px;background:#0b0725;font:500 11px/1.1 var(--body);color:var(--soft)}
+    .tile.on{border-color:var(--teal);color:var(--ink)}
+    .tile canvas{width:100%;max-width:56px;height:auto;aspect-ratio:1;background:#000;border-radius:6px}
     .big{font:400 54px/1 var(--display);color:var(--yellow);margin:0 0 4px}
     .go{width:100%;min-height:52px;border:3px solid var(--ink);border-radius:14px;background:var(--pink);box-shadow:0 4px 0 var(--ink);font:400 20px/1 var(--display);cursor:pointer}
     .go:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
@@ -100,6 +115,7 @@ button{font:inherit;color:inherit}
         <li>Two small dots sit at the top. Relax until they become <b>three</b>, then hold that.</li>
         <li>Slowly pull back. The shape floats out. Give it ten seconds.</li>
       </ol>
+      <p>The pictures never flash or flicker. Still, if you get dizzy, a headache or sore eyes, stop and rest. If you have a history of seizures or light sensitivity, check with your doctor before playing.</p>
       <p>If your eyes cross the other way, flip on Cross-eyed mode and look at the tip of your nose instead.</p>
       <button class="go" id="helpClose" type="button">Got it</button>
     </div>
@@ -119,11 +135,20 @@ button{font:inherit;color:inherit}
       <button class="go" id="dailyAgain" type="button">Play endless</button>
     </div>
   </div>
+  <div class="modal" id="galModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="gTitle" style="text-align:center">
+      <h2 id="gTitle">Collection</h2>
+      <p id="galCount"></p>
+      <div class="gal" id="galGrid"></div>
+      <button class="go" id="galClose" type="button">Back to play</button>
+    </div>
+  </div>
   <div class="modal" id="overModal" hidden>
     <div class="card" role="dialog" aria-labelledby="oTitle" style="text-align:center">
       <h2 id="oTitle">Game over</h2>
       <div class="big" id="overScore">0</div>
       <p id="overSub">Best: 0</p>
+      <button class="go" id="revive" type="button" style="background:var(--teal);margin-bottom:10px" hidden>Watch ad: +1 life</button>
       <button class="go" id="again" type="button">Play again</button>
     </div>
   </div>
@@ -154,17 +179,43 @@ const SHAPES = {
   Crown(c, x, y, r) { c.beginPath(); [[-1,.7],[-1,-.5],[-.5,0],[0,-.85],[.5,0],[1,-.5],[1,.7]].forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](x + a * r, y + b * r)); c.closePath(); c.fill(); },
   Flower(c, x, y, r) { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 1.2566; c.beginPath(); c.arc(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.45, 0, 6.2832); c.fill(); } c.beginPath(); c.arc(x, y, r * 0.5, 0, 6.2832); c.fill(); },
   Cloud(c, x, y, r) { c.fillRect(x - r * 0.8, y, r * 1.6, r * 0.45); for (const [a, b, k] of [[-.55, .1, .4], [-.1, -.3, .6], [.45, 0, .45]]) { c.beginPath(); c.arc(x + a * r, y + b * r, k * r, 0, 6.2832); c.fill(); } }
+,
+  Sun(c, x, y, r) { c.beginPath(); c.arc(x, y, r * 0.55, 0, 6.2832); c.fill(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; c.beginPath(); c.moveTo(x + Math.cos(a - 0.2) * r * 0.7, y + Math.sin(a - 0.2) * r * 0.7); c.lineTo(x + Math.cos(a) * r * 1.1, y + Math.sin(a) * r * 1.1); c.lineTo(x + Math.cos(a + 0.2) * r * 0.7, y + Math.sin(a + 0.2) * r * 0.7); c.closePath(); c.fill(); } },
+  Butterfly(c, x, y, r) { for (const s of [-1, 1]) { c.beginPath(); c.ellipse(x + s * r * 0.55, y - r * 0.35, r * 0.5, r * 0.62, s * 0.5, 0, 6.2832); c.fill(); c.beginPath(); c.ellipse(x + s * r * 0.42, y + r * 0.5, r * 0.35, r * 0.42, -s * 0.4, 0, 6.2832); c.fill(); } c.fillStyle = '#000'; c.fillRect(x - r * 0.17, y - r * 0.8, r * 0.34, r * 1.6); c.fillStyle = '#fff'; c.fillRect(x - r * 0.08, y - r * 0.7, r * 0.16, r * 1.4); },
+  Rocket(c, x, y, r) { c.beginPath(); c.ellipse(x, y - r * 0.1, r * 0.4, r * 0.85, 0, 0, 6.2832); c.fill(); for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * r * 0.3, y + r * 0.2); c.lineTo(x + s * r * 0.8, y + r * 0.85); c.lineTo(x + s * r * 0.3, y + r * 0.65); c.closePath(); c.fill(); } c.beginPath(); c.moveTo(x - r * 0.2, y + r * 0.8); c.lineTo(x, y + r * 1.15); c.lineTo(x + r * 0.2, y + r * 0.8); c.closePath(); c.fill(); c.fillStyle = '#000'; c.beginPath(); c.arc(x, y - r * 0.25, r * 0.17, 0, 6.2832); c.fill(); c.fillStyle = '#fff'; },
+  Umbrella(c, x, y, r) { c.beginPath(); c.arc(x, y - r * 0.1, r, Math.PI, 0); c.closePath(); c.fill(); c.fillRect(x - r * 0.06, y - r * 0.1, r * 0.12, r * 0.85); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.13; c.beginPath(); c.arc(x - r * 0.2, y + r * 0.75, r * 0.2, 0, Math.PI); c.stroke(); c.restore(); },
+  Mushroom(c, x, y, r) { c.beginPath(); c.arc(x, y + r * 0.1, r, Math.PI, 0); c.closePath(); c.fill(); c.fillRect(x - r * 0.3, y + r * 0.1, r * 0.6, r * 0.85); c.fillStyle = '#000'; for (const [a, b, k] of [[-.45, -.25, .17], [.1, -.5, .15], [.5, -.2, .13]]) { c.beginPath(); c.arc(x + a * r, y + b * r, k * r, 0, 6.2832); c.fill(); } c.fillStyle = '#fff'; },
+  Key(c, x, y, r) { c.beginPath(); c.arc(x - r * 0.55, y, r * 0.45, 0, 6.2832); c.fill(); c.fillRect(x - r * 0.15, y - r * 0.12, r * 1.2, r * 0.24); c.fillRect(x + r * 0.7, y, r * 0.2, r * 0.5); c.fillRect(x + r * 0.4, y, r * 0.2, r * 0.38); c.fillStyle = '#000'; c.beginPath(); c.arc(x - r * 0.55, y, r * 0.2, 0, 6.2832); c.fill(); c.fillStyle = '#fff'; },
+  Bell(c, x, y, r) { c.beginPath(); c.arc(x, y - r * 0.1, r * 0.62, Math.PI, 0); c.lineTo(x + r * 0.95, y + r * 0.6); c.lineTo(x - r * 0.95, y + r * 0.6); c.closePath(); c.fill(); c.beginPath(); c.arc(x, y + r * 0.85, r * 0.2, 0, 6.2832); c.fill(); c.beginPath(); c.arc(x, y - r * 0.8, r * 0.12, 0, 6.2832); c.fill(); },
+  Cat(c, x, y, r) { c.beginPath(); c.ellipse(x, y + r * 0.15, r * 0.85, r * 0.7, 0, 0, 6.2832); c.fill(); for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * r * 0.8, y - r * 0.1); c.lineTo(x + s * r * 0.75, y - r * 0.95); c.lineTo(x + s * r * 0.2, y - r * 0.45); c.closePath(); c.fill(); } c.fillStyle = '#000'; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * r * 0.33, y + r * 0.05, r * 0.12, 0, 6.2832); c.fill(); } c.fillStyle = '#fff'; },
+  Anchor(c, x, y, r) { c.save(); c.strokeStyle = '#fff'; c.lineCap = 'round'; c.lineWidth = r * 0.13; c.beginPath(); c.arc(x, y - r * 0.75, r * 0.2, 0, 6.2832); c.stroke(); c.beginPath(); c.arc(x, y + r * 0.1, r * 0.8, 0.08 * Math.PI, 0.92 * Math.PI); c.stroke(); c.restore(); c.fillRect(x - r * 0.07, y - r * 0.6, r * 0.14, r * 1.5); c.fillRect(x - r * 0.4, y - r * 0.35, r * 0.8, r * 0.13); for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * r * 0.8, y + r * 0.25); c.lineTo(x + s * r * 1.05, y - r * 0.05); c.lineTo(x + s * r * 1.05, y + r * 0.45); c.closePath(); c.fill(); } },
+  Snowflake(c, x, y, r) { c.save(); c.strokeStyle = '#fff'; c.lineCap = 'round'; c.lineWidth = r * 0.15; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, ex = x + Math.cos(a) * r, ey = y + Math.sin(a) * r, bx = x + Math.cos(a) * r * 0.6, by = y + Math.sin(a) * r * 0.6; c.beginPath(); c.moveTo(x, y); c.lineTo(ex, ey); for (const d of [-0.6, 0.6]) { c.moveTo(bx, by); c.lineTo(bx + Math.cos(a + d) * r * 0.38, by + Math.sin(a + d) * r * 0.38); } c.stroke(); } c.restore(); },
+  Leaf(c, x, y, r) { c.beginPath(); c.moveTo(x - r * 0.9, y + r * 0.6); c.quadraticCurveTo(x - r * 0.7, y - r * 0.9, x + r * 0.9, y - r * 0.7); c.quadraticCurveTo(x + r * 0.8, y + r * 0.9, x - r * 0.9, y + r * 0.6); c.fill(); c.save(); c.strokeStyle = '#000'; c.lineWidth = r * 0.08; c.beginPath(); c.moveTo(x - r * 0.75, y + r * 0.5); c.lineTo(x + r * 0.5, y - r * 0.4); c.stroke(); c.restore(); },
+  Note(c, x, y, r) { c.beginPath(); c.ellipse(x - r * 0.2, y + r * 0.6, r * 0.42, r * 0.3, -0.4, 0, 6.2832); c.fill(); c.fillRect(x + r * 0.05, y - r * 0.9, r * 0.14, r * 1.5); c.beginPath(); c.moveTo(x + r * 0.17, y - r * 0.9); c.quadraticCurveTo(x + r * 0.95, y - r * 0.6, x + r * 0.6, y + r * 0.05); c.lineTo(x + r * 0.17, y - r * 0.4); c.closePath(); c.fill(); },
+  Bulb(c, x, y, r) { c.beginPath(); c.arc(x, y - r * 0.25, r * 0.65, 0, 6.2832); c.fill(); c.fillRect(x - r * 0.3, y + r * 0.2, r * 0.6, r * 0.35); c.fillRect(x - r * 0.3, y + r * 0.62, r * 0.6, r * 0.18); c.fillRect(x - r * 0.18, y + r * 0.86, r * 0.36, r * 0.14); },
+  Ghost(c, x, y, r) { c.beginPath(); c.moveTo(x - r * 0.7, y + r * 0.9); c.lineTo(x - r * 0.7, y - r * 0.1); c.arc(x, y - r * 0.1, r * 0.7, Math.PI, 0); c.lineTo(x + r * 0.7, y + r * 0.9); c.lineTo(x + r * 0.35, y + r * 0.6); c.lineTo(x, y + r * 0.9); c.lineTo(x - r * 0.35, y + r * 0.6); c.closePath(); c.fill(); c.fillStyle = '#000'; for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * r * 0.28, y - r * 0.15, r * 0.14, 0, 6.2832); c.fill(); } c.fillStyle = '#fff'; },
+  Hexagon(c, x, y, r) { c.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; c.lineTo(x + Math.cos(a) * r * 1.05, y + Math.sin(a) * r * 1.05); } c.closePath(); c.fill(); },
+  Mug(c, x, y, r) { c.fillRect(x - r * 0.7, y - r * 0.6, r * 1.2, r * 1.3); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.18; c.beginPath(); c.arc(x + r * 0.5, y + r * 0.05, r * 0.35, -Math.PI / 2, Math.PI / 2); c.stroke(); c.restore(); },
+  Balloon(c, x, y, r) { c.beginPath(); c.ellipse(x, y - r * 0.2, r * 0.65, r * 0.8, 0, 0, 6.2832); c.fill(); c.beginPath(); c.moveTo(x - r * 0.14, y + r * 0.8); c.lineTo(x + r * 0.14, y + r * 0.8); c.lineTo(x, y + r * 0.6); c.closePath(); c.fill(); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.1; c.beginPath(); c.moveTo(x, y + r * 0.8); c.quadraticCurveTo(x + r * 0.3, y + r * 0.95, x, y + r * 1.1); c.stroke(); c.restore(); },
+  Kite(c, x, y, r) { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r * 0.7, y - r * 0.1); c.lineTo(x, y + r * 0.75); c.lineTo(x - r * 0.7, y - r * 0.1); c.closePath(); c.fill(); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.09; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y + r * 0.75); c.bezierCurveTo(x + r * 0.4, y + r * 0.85, x - r * 0.4, y + r * 1.0, x + r * 0.2, y + r * 1.15); c.stroke(); c.restore(); },
+  Sailboat(c, x, y, r) { c.beginPath(); c.moveTo(x - r * 0.95, y + r * 0.5); c.lineTo(x + r * 0.95, y + r * 0.5); c.lineTo(x + r * 0.6, y + r * 0.9); c.lineTo(x - r * 0.6, y + r * 0.9); c.closePath(); c.fill(); c.fillRect(x - r * 0.04, y - r * 0.95, r * 0.08, r * 1.4); c.beginPath(); c.moveTo(x + r * 0.1, y - r * 0.9); c.lineTo(x + r * 0.1, y + r * 0.35); c.lineTo(x + r * 0.85, y + r * 0.35); c.closePath(); c.fill(); c.beginPath(); c.moveTo(x - r * 0.1, y - r * 0.5); c.lineTo(x - r * 0.1, y + r * 0.35); c.lineTo(x - r * 0.7, y + r * 0.35); c.closePath(); c.fill(); },
+  Apple(c, x, y, r) { for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * r * 0.25, y + r * 0.15, r * 0.62, 0, 6.2832); c.fill(); } c.fillRect(x - r * 0.05, y - r * 0.85, r * 0.1, r * 0.4); c.beginPath(); c.ellipse(x + r * 0.3, y - r * 0.65, r * 0.3, r * 0.14, -0.4, 0, 6.2832); c.fill(); },
+  Cactus(c, x, y, r) { c.fillRect(x - r * 0.25, y - r * 0.7, r * 0.5, r * 1.65); c.beginPath(); c.arc(x, y - r * 0.7, r * 0.25, 0, 6.2832); c.fill(); c.fillRect(x - r * 0.75, y - r * 0.1, r * 0.5, r * 0.22); c.fillRect(x - r * 0.75, y - r * 0.5, r * 0.22, r * 0.62); c.fillRect(x + r * 0.25, y + r * 0.15, r * 0.5, r * 0.22); c.fillRect(x + r * 0.53, y - r * 0.3, r * 0.22, r * 0.67); c.fillRect(x - r * 0.5, y + r * 0.8, r, r * 0.25); }
 };
 const NAMES = Object.keys(SHAPES);
+/* Shapes unlock in tiers so early rounds stay easy and later rounds keep surprising you. */
+const EASY = ['Circle', 'Square', 'Triangle', 'Diamond', 'Star', 'Heart', 'Plus', 'Arrow', 'Moon', 'House', 'Hexagon', 'Sun'];
+const MEDIUM = ['Bolt', 'Tree', 'Fish', 'Crown', 'Flower', 'Cloud', 'Leaf', 'Apple', 'Bell', 'Balloon', 'Mug', 'Note'];
+const poolFor = (rd, all) => all || rd > 7 ? NAMES : rd > 3 ? EASY.concat(MEDIUM) : EASY;
 
 /* ---------- state + saved best (this browser only) ---------- */
-const KEY = 'popout_proto_v1'; let best = 0, streak = 0, won = '', tried = '';
-try { const sv = JSON.parse(localStorage.getItem(KEY) || '{}'); best = +sv.best || 0; streak = +sv.streak || 0; won = sv.won || ''; tried = sv.tried || ''; } catch (e) {}
-const saveBest = () => { try { localStorage.setItem(KEY, JSON.stringify({ best, streak, won, tried })); } catch (e) {} };
+const KEY = 'popout_proto_v1'; let best = 0, streak = 0, won = '', tried = '', found = [], runs = 0;
+try { const sv = JSON.parse(localStorage.getItem(KEY) || '{}'); best = +sv.best || 0; streak = +sv.streak || 0; won = sv.won || ''; tried = sv.tried || ''; found = Array.isArray(sv.found) ? sv.found.filter((n) => typeof n === 'string') : []; runs = +sv.runs || 0; } catch (e) {}
+const saveBest = () => { try { localStorage.setItem(KEY, JSON.stringify({ best, streak, won, tried, found, runs })); } catch (e) {} };
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function hash(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 const liveStreak = () => { const y = new Date(); y.setDate(y.getDate() - 1); return won === dayKey() || won === dayKey(y) ? streak : 0; };
-let cross = false, round = 0, score = 0, lives = 3, target = '', seed = 1, answered = false, peeked = false, daily = false, muted = false, actx = null;
+let combo = 0, revived = false, shown = false, cross = false, round = 0, score = 0, lives = 3, target = '', seed = 1, answered = false, peeked = false, daily = false, muted = false, actx = null;
 
 /* sound + haptics (no audio files; tiny synth beeps) */
 function sfx(kind) {
@@ -180,9 +231,9 @@ function sfx(kind) {
 /* Rewarded ad. In the Android app this plays an AdMob rewarded video (native.js puts the plugin on window.Capacitor.Plugins.AdMob).
    In a plain browser it shows a placeholder so the game still runs. Replace the test ad unit with the real one from AdMob before release. */
 const AD = { testing: true, rewarded: 'ca-app-pub-3940256099942544/5224354917' };
-function showRewardedAd() {
+function showRewardedAd(title) {
   const A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
-  if (!A) return placeholderAd();
+  if (!A) return placeholderAd(title);
   return new Promise((resolve) => {
     let earned = false, off = [], finished = false;
     const done = (v) => { if (finished) return; finished = true; off.forEach((h) => { try { h.remove(); } catch (e) {} }); resolve(v); };
@@ -199,11 +250,29 @@ function showRewardedAd() {
     })();
   });
 }
-function placeholderAd() {
+/* Full-screen ad. Only ever shown at a natural break (when you start a new game after a game over), never mid-round, and only every INT_EVERY games. */
+const AD_INT = { testing: true, id: 'ca-app-pub-3940256099942544/1033173712' }, INT_EVERY = 3;
+function showInterstitial() {
+  const A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+  if (!A) return Promise.resolve();
+  return new Promise((resolve) => {
+    let finished = false, off = [];
+    const done = () => { if (finished) return; finished = true; off.forEach((h) => { try { h.remove(); } catch (e) {} }); resolve(); };
+    setTimeout(done, 20000);
+    (async () => {
+      try {
+        for (const ev of ['interstitialAdDismissed', 'interstitialAdFailedToLoad', 'interstitialAdFailedToShow']) off.push(await A.addListener(ev, done));
+        await A.prepareInterstitial({ adId: AD_INT.id, isTesting: AD_INT.testing });
+        await A.showInterstitial();
+      } catch (e) { done(); }
+    })();
+  });
+}
+function placeholderAd(title) {
   return new Promise((resolve) => {
     const m = $('adModal'), claim = $('adClaim'), no = $('adNo'); let n = 3;
-    m.hidden = false; claim.disabled = true; claim.textContent = 'Reward in ' + n + '…';
-    const iv = setInterval(() => { n--; if (n > 0) claim.textContent = 'Reward in ' + n + '…'; else { clearInterval(iv); claim.disabled = false; claim.textContent = 'Claim hint'; } }, 1000);
+    $('aTitle').textContent = title || 'Bonus'; m.hidden = false; claim.disabled = true; claim.textContent = 'Reward in ' + n + '…';
+    const iv = setInterval(() => { n--; if (n > 0) claim.textContent = 'Reward in ' + n + '…'; else { clearInterval(iv); claim.disabled = false; claim.textContent = 'Claim reward'; } }, 1000);
     const done = (v) => { clearInterval(iv); m.hidden = true; claim.onclick = no.onclick = null; resolve(v); };
     claim.onclick = () => done(true); no.onclick = () => done(false);
   });
@@ -212,7 +281,7 @@ function placeholderAd() {
 /* ---------- picture generation ---------- */
 const cv = $('cv'), view = cv.getContext('2d');
 const buf = document.createElement('canvas'), ctx = buf.getContext('2d'); // dots are drawn small here, then scaled up in whole device pixels
-let iw = 180, ih = 150, cell = 2, E = 76, depthCv = null;
+let fs = false, iw = 180, ih = 150, cell = 2, E = 76, depthCv = null;
 const MU = 1 / 3;
 const sepOf = (z) => Math.round((1 - MU * z) * E / (2 - MU * z));
 
@@ -220,10 +289,10 @@ const sepOf = (z) => Math.round((1 - MU * z) * E / (2 - MU * z));
    dot of "2 CSS px" lands on 5 or 6 device pixels unevenly, which wrecks the matching dot columns your eyes lock onto. */
 function layout() {
   const dpr = window.devicePixelRatio || 1;
-  const avail = Math.min($('cv').parentElement.parentElement.clientWidth - 14, 560); // CSS px the picture may fill
+  const avail = fs ? window.innerWidth : Math.min($('cv').parentElement.parentElement.clientWidth - 14, 560); // CSS px the picture may fill
   const phone = avail < 440;
   cell = Math.max(2, Math.round((phone ? 2.4 : 2.8) * dpr)); // device px per dot (about 2.4 CSS px on a phone, bigger than before)
-  iw = Math.floor(avail * dpr / cell); ih = Math.round(iw * (phone ? 0.95 : 0.82)); E = Math.round(iw * 0.42);
+  iw = Math.floor(avail * dpr / cell); ih = fs ? Math.floor(window.innerHeight * dpr / cell) : Math.round(iw * (phone ? 0.95 : 0.82)); E = Math.round(iw * 0.42);
   buf.width = iw; buf.height = ih;
   cv.width = iw * cell; cv.height = ih * cell;
   cv.style.width = (iw * cell / dpr) + 'px'; cv.style.height = (ih * cell / dpr) + 'px';
@@ -290,22 +359,23 @@ function say(text, kind) { const f = $('flash'); f.textContent = text; f.classNa
 function hideSay() { $('flash').classList.add('off'); }
 function hud() {
   $('score').textContent = score; $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(3 - lives);
-  $('hintBtn').disabled = answered || peeked; const dn = tried === dayKey(); $('dailyBtn').disabled = dn && !daily; $('dailyBtn').textContent = dn ? 'Daily ✓' + (liveStreak() ? ' · ' + liveStreak() + '🔥' : '') : 'Daily picture';
+  $('hintBtn').disabled = answered || peeked; $('outlineBtn').disabled = answered || shown; $('galBtn').textContent = 'Collection ' + found.length + '/' + NAMES.length; const dn = tried === dayKey(); $('dailyBtn').disabled = dn && !daily; $('dailyBtn').textContent = dn ? 'Daily ✓' + (liveStreak() ? ' · ' + liveStreak() + '🔥' : '') : 'Daily picture';
 }
 function nextRound(dailyMode) {
-  daily = !!dailyMode; answered = false; peeked = false;
+  daily = !!dailyMode; answered = false; peeked = false; shown = false;
   let r = Math.random;
   if (daily) { r = rng(hash(dayKey())); round = 5; seed = (r() * 1e9) | 0; } else { round++; seed = (Math.random() * 1e9) | 0; }
-  target = NAMES[Math.floor(r() * NAMES.length)];
+  const P = poolFor(round, daily);
+  target = P[Math.floor(r() * P.length)];
   const shuf = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-  const opts = shuf([target, ...shuf(NAMES.filter((n) => n !== target)).slice(0, 3)]);
+  const opts = shuf([target, ...shuf(P.filter((n) => n !== target)).slice(0, 3)]);
   const box = $('opts'); box.innerHTML = '';
   for (const n of opts) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.textContent = n; b.dataset.n = n;
     b.addEventListener('click', () => answer(b)); box.appendChild(b);
   }
   hideSay(); render(); hud();
-  $('tip').textContent = daily ? 'Daily picture · one try, same for everyone' : (round === 1 ? 'Hold the screen close, look through it, pull back slowly.' : 'Round ' + round + (round >= 4 ? ' · the depth gets subtler' : ''));
+  $('tip').textContent = daily ? 'Daily picture · one try, same for everyone' : (round === 1 ? 'Hold the screen close, look through it, pull back slowly.' : 'Round ' + round + (round >= 4 ? ' · the depth gets subtler' : '') + (round % 10 === 0 ? ' · rest your eyes a moment' : ''));
 }
 function reveal() {
   const prev = ctx.getImageData(0, 0, iw, ih);
@@ -313,9 +383,18 @@ function reveal() {
   blit();
   return prev;
 }
+function outline() {
+  if (answered || shown || !depthCv) return;
+  showRewardedAd('Show the outline').then((ok) => {
+    if (!ok || answered || shown) return; shown = true; hud();
+    const snap = ctx.getImageData(0, 0, iw, ih);
+    ctx.globalAlpha = 0.55; ctx.drawImage(depthCv, 0, 14, iw, ih - 14, 0, 14, iw, ih - 14); ctx.globalAlpha = 1; blit();
+    setTimeout(() => { if (!answered) { ctx.putImageData(snap, 0, 0); blit(); } }, 1600);
+  });
+}
 function peek() {
   if (answered || peeked) return;
-  showRewardedAd().then((ok) => {
+  showRewardedAd('Rule out 2').then((ok) => {
     if (!ok || answered || peeked) return;
     peeked = true; hud();
     const wrong = [...document.querySelectorAll('.opt')].filter((b) => b.dataset.n !== target).sort(() => Math.random() - 0.5).slice(0, 2);
@@ -327,8 +406,8 @@ function answer(btn) {
   if (answered) return; answered = true;
   const ok = btn.dataset.n === target;
   document.querySelectorAll('.opt').forEach((b) => { b.disabled = true; if (b.dataset.n === target) b.classList.add('right'); });
-  if (ok) { if (!daily) score += 10 + Math.min(round, 10); say('Nice eyes!', 'ok'); sfx('ok'); }
-  else { btn.classList.add('wrong'); if (!daily) lives--; say('It was a ' + target, 'bad'); sfx('bad'); }
+  if (ok) { combo++; if (!daily) score += 10 + Math.min(round, 10) + Math.min(combo - 1, 5) * 3; const isNew = !found.includes(target); if (isNew) found.push(target); say(isNew ? 'New find: ' + target + '!' : combo >= 2 ? 'Combo x' + combo + '!' : 'Nice eyes!', 'ok'); sfx('ok'); saveBest(); }
+  else { combo = 0; btn.classList.add('wrong'); if (!daily) lives--; say('It was a ' + target, 'bad'); sfx('bad'); }
   hud(); reveal();
   if (daily) { finishDaily(ok); return; }
   if (score > best) { best = score; saveBest(); }
@@ -345,10 +424,41 @@ function finishDaily(ok) {
     $('dailyModal').hidden = false; hud();
   }, 1500);
 }
-function over() { $('overScore').textContent = score; $('overSub').textContent = 'Best: ' + best + ' · rounds: ' + round; $('overModal').hidden = false; }
-function restart() { round = 0; score = 0; lives = 3; $('overModal').hidden = true; $('dailyModal').hidden = true; nextRound(); }
+function over() { $('revive').hidden = revived || round < 2; $('overScore').textContent = score; $('overSub').textContent = 'Best: ' + best + ' · rounds: ' + round; $('overModal').hidden = false; }
+function restart() { round = 0; score = 0; lives = 3; combo = 0; revived = false; $('again').disabled = false; $('overModal').hidden = true; $('dailyModal').hidden = true; nextRound(); }
 
-$('again').addEventListener('click', restart);
+$('again').addEventListener('click', () => {
+  runs++; saveBest();
+  if (runs % INT_EVERY === 0 && round >= 3) { $('again').disabled = true; showInterstitial().then(restart); } else restart();
+});
+$('revive').addEventListener('click', () => {
+  showRewardedAd('Extra life').then((ok) => { if (!ok) return; revived = true; lives = 1; $('overModal').hidden = true; nextRound(); });
+});
+$('outlineBtn').addEventListener('click', outline);
+function openGallery() {
+  const g = $('galGrid'); g.innerHTML = '';
+  for (const n of NAMES) {
+    const f = found.includes(n), d = document.createElement('div'), c = document.createElement('canvas'), l = document.createElement('span');
+    d.className = 'tile' + (f ? ' on' : ''); c.width = c.height = 96;
+    const k = c.getContext('2d');
+    if (f) { k.fillStyle = '#fff'; SHAPES[n](k, 48, 48, 32); } else { k.fillStyle = '#6b63b3'; k.font = '700 56px sans-serif'; k.textAlign = 'center'; k.fillText('?', 48, 70); }
+    l.textContent = f ? n : '???'; d.append(c, l); g.appendChild(d);
+  }
+  $('galCount').textContent = found.length + ' of ' + NAMES.length + ' found. Solve a picture to add its shape.';
+  $('galModal').hidden = false;
+}
+$('galBtn').addEventListener('click', openGallery);
+/* Full screen: the picture fills the whole display, nothing else on screen. "Done looking" goes back to the answer buttons. */
+function setFs(on) {
+  fs = on; document.body.classList.toggle('fs', on); $('fsExit').hidden = !on;
+  try { const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar; if (SB) { if (on) SB.hide(); else SB.show(); } } catch (e) {}
+  try { if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+  window.scrollTo(0, 0); layout(); if (target) { render(); if (answered) reveal(); }
+}
+$('fsBtn').addEventListener('click', () => setFs(true));
+$('fsExit').addEventListener('click', () => setFs(false));
+document.addEventListener('fullscreenchange', () => { if (fs && !document.fullscreenElement && document.documentElement.requestFullscreen) setFs(false); });
+$('galClose').addEventListener('click', () => { $('galModal').hidden = true; });
 $('hintBtn').addEventListener('click', peek);
 $('dailyBtn').addEventListener('click', () => { if (tried !== dayKey()) nextRound(true); });
 $('dailyAgain').addEventListener('click', restart);

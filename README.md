@@ -18,7 +18,7 @@ Settings > Secrets and variables > Actions > New repository secret:
 - **Android release bundle (for Google Play)**: Actions tab > run it > download the `.aab`. The version number goes up on every run.
 
 ## Before the Play release
-1. Create the app in AdMob, then put your real ad unit id in `index.html` (`const AD = ...`), and set `testing: false`.
+1. Create the app in AdMob with two ad units: Rewarded (hints, outline, extra life) and Interstitial (shown every 3rd game over). Put the real ids in `index.html` (`const AD = ...` and `const AD_INT = ...`) and set `testing: false` on both.
 2. Set the `ADMOB_APP_ID` secret.
 3. Add a privacy policy page (ads collect an advertising id) and fill in Play Console's Data safety and Ads declarations.
 4. Package name is `com.twinravensdigital.popout`. It can't be changed after you publish.

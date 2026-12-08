@@ -149,7 +149,7 @@ button{font:inherit;color:inherit}
       <div class="big" id="overScore">0</div>
       <p id="overSub">Best: 0</p>
       <button class="go" id="revive" type="button" style="background:var(--teal);margin-bottom:10px" hidden>Watch ad: +1 life</button>
-      <button class="go" id="again" type="button">Play again</button>
+      <button class="go" id="again" type="button">Start over (score resets)</button>
     </div>
   </div>
 </main>
@@ -424,7 +424,7 @@ function finishDaily(ok) {
     $('dailyModal').hidden = false; hud();
   }, 1500);
 }
-function over() { $('revive').hidden = revived || round < 2; $('overScore').textContent = score; $('overSub').textContent = 'Best: ' + best + ' · rounds: ' + round; $('overModal').hidden = false; }
+function over() { $('revive').hidden = revived || round < 2; $('revive').textContent = 'Watch ad: keep score + 2 lives'; $('overScore').textContent = score; $('overSub').textContent = 'Best: ' + best + ' · rounds: ' + round + ($('revive').hidden ? '' : ' · watch an ad to keep this score going'); $('overModal').hidden = false; }
 function restart() { round = 0; score = 0; lives = 3; combo = 0; revived = false; $('again').disabled = false; $('overModal').hidden = true; $('dailyModal').hidden = true; nextRound(); }
 
 $('again').addEventListener('click', () => {
@@ -432,7 +432,7 @@ $('again').addEventListener('click', () => {
   if (runs % INT_EVERY === 0 && round >= 3) { $('again').disabled = true; showInterstitial().then(restart); } else restart();
 });
 $('revive').addEventListener('click', () => {
-  showRewardedAd('Extra life').then((ok) => { if (!ok) return; revived = true; lives = 1; $('overModal').hidden = true; nextRound(); });
+  showRewardedAd('Extra life').then((ok) => { if (!ok) return; revived = true; lives = 2; $('overModal').hidden = true; nextRound(); });
 });
 $('outlineBtn').addEventListener('click', outline);
 function openGallery() {

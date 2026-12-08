@@ -406,7 +406,12 @@ async function showBoard(kind) {
     }
   } catch (e) { if (lbKind === kind) me.textContent = "Can't reach the leaderboard. Check your connection."; }
 }
-function openBoard() { $('lbName').textContent = pname ? 'Playing as ' + pname : 'No name yet, so your scores are not posted.'; $('lbChange').textContent = pname ? 'Change name' : 'Pick a name'; $('lbModal').hidden = false; showBoard(lbKind); }
+async function openBoard() {
+  $('lbName').textContent = pname ? 'Playing as ' + pname : 'No name yet, so your scores are not posted.'; $('lbChange').textContent = pname ? 'Change name' : 'Pick a name'; $('lbModal').hidden = false;
+  if (score > 0 && await ensureName()) { $('lbName').textContent = 'Playing as ' + pname; $('lbChange').textContent = 'Change name'; await lbSubmit(score, round); }   // post the run in progress so it shows up right away
+  showBoard(lbKind);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && lbOn && pname && score > 0) lbSubmit(score, round); });   // best effort when the player leaves the app
 
 /* sound + haptics (no audio files; tiny synth beeps) */
 function sfx(kind) {

@@ -78,7 +78,7 @@ button{font:inherit;color:inherit}
   <p class="q">What's hiding?</p>
   <div class="opts" id="opts"></div>
   <div class="tools">
-    <button class="tool" id="hintBtn" type="button">Rule out 2 (watch ad)</button>
+    <button class="tool" id="hintBtn" type="button">Rule out 1 (watch ad)</button>
     <button class="tool" id="outlineBtn" type="button">Show outline (watch ad)</button>
     <button class="tool" id="dailyBtn" type="button">Daily picture</button>
     <button class="tool" id="galBtn" type="button">Collection</button>
@@ -122,7 +122,7 @@ button{font:inherit;color:inherit}
   </div>
   <div class="modal" id="adModal" hidden>
     <div class="card" role="dialog" aria-labelledby="aTitle" style="text-align:center">
-      <h2 id="aTitle">Rule out 2</h2>
+      <h2 id="aTitle">Rule out 1</h2>
       <div class="adbox">Ad placeholder<br><small>A real rewarded video plays here in the Android app.</small></div>
       <button class="go" id="adClaim" type="button" disabled>Reward in 3…</button>
       <button class="tool" id="adNo" type="button" style="margin-top:10px">No thanks</button>
@@ -394,12 +394,12 @@ function outline() {
 }
 function peek() {
   if (answered || peeked) return;
-  showRewardedAd('Rule out 2').then((ok) => {
+  showRewardedAd('Rule out 1').then((ok) => {
     if (!ok || answered || peeked) return;
     peeked = true; hud();
-    const wrong = [...document.querySelectorAll('.opt')].filter((b) => b.dataset.n !== target).sort(() => Math.random() - 0.5).slice(0, 2);
+    const wrong = [...document.querySelectorAll('.opt')].filter((b) => b.dataset.n !== target).sort(() => Math.random() - 0.5).slice(0, 1);
     wrong.forEach((b) => { b.disabled = true; b.style.opacity = '0.3'; });
-    say('Two ruled out', 'ok'); setTimeout(hideSay, 1100);
+    say('One ruled out', 'ok'); setTimeout(hideSay, 1100);
   });
 }
 function answer(btn) {
@@ -467,6 +467,11 @@ $('helpBtn').addEventListener('click', () => { $('helpModal').hidden = false; })
 $('helpClose').addEventListener('click', () => { $('helpModal').hidden = true; });
 $('modeBtn').addEventListener('click', () => { cross = !cross; $('modeBtn').setAttribute('aria-pressed', cross); if (!answered) render(); });
 let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); if (target) render(); }, 150); });
+
+/* Keep the screen awake while playing (the Android app also sets this natively; this covers the web version). */
+let wake = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) { wake = null; } }
+document.addEventListener('visibilitychange', keepAwake); document.addEventListener('pointerdown', keepAwake); keepAwake();
 
 try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => ({ cross })); } catch (e) {}
 const boot = (d) => { if (d && d.cross) { cross = true; $('modeBtn').setAttribute('aria-pressed', 'true'); } layout(); nextRound(); $('helpModal').hidden = false;

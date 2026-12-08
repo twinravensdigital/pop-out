@@ -70,7 +70,7 @@ button{font:inherit;color:inherit}
     .opt.right{background:#0f6b5d;border-color:var(--teal)}
     .opt.wrong{background:#6e1450;border-color:var(--pink)}
     .opt:disabled{cursor:default}
-    .tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+    .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .tool{min-height:42px;padding:4px 14px;border:2px solid var(--soft);border-radius:999px;background:transparent;font:700 14px/1 var(--body);cursor:pointer}
     .tool[aria-pressed="true"]{border-color:var(--yellow);color:var(--yellow)}
     .tool:disabled{opacity:.4}
@@ -79,13 +79,11 @@ button{font:inherit;color:inherit}
   <div class="opts" id="opts"></div>
   <div class="tools">
     <button class="tool" id="hintBtn" type="button">Rule out 1 (watch ad)</button>
-    <button class="tool" id="outlineBtn" type="button">Show outline (watch ad)</button>
+    <button class="tool" id="outlineBtn" type="button">Boost 3D (watch ad)</button>
     <button class="tool" id="dailyBtn" type="button">Daily picture</button>
     <button class="tool" id="galBtn" type="button">Collection</button>
     <button class="tool" id="fsBtn" type="button">Full screen</button>
-    <button class="tool" id="muteBtn" type="button" aria-pressed="false">Sound on</button>
-    <button class="tool" id="modeBtn" type="button" aria-pressed="false">Cross-eyed mode</button>
-    <button class="tool" id="helpBtn" type="button">How to see it</button>
+    <button class="tool" id="setBtn" type="button">Settings</button>
   </div>
 
   <style>
@@ -98,6 +96,8 @@ button{font:inherit;color:inherit}
     .card p{margin:0 0 14px;font:500 15px/1.4 var(--body);color:var(--soft)}
     .adbox{display:flex;flex-direction:column;align-items:center;justify-content:center;height:150px;margin:0 0 14px;border:2px dashed var(--soft);border-radius:12px;font:400 18px/1.2 var(--display);color:var(--soft)}
     .adbox small{margin-top:6px;font:500 13px/1.3 var(--body)}
+    .setlist{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
+    .setlist .tool{width:100%;min-height:50px;font-size:16px}
     .gal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}
     .tile{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:2px solid #3a2f8a;border-radius:10px;background:#0b0725;font:500 11px/1.1 var(--body);color:var(--soft)}
     .tile.on{border-color:var(--teal);color:var(--ink)}
@@ -106,6 +106,17 @@ button{font:inherit;color:inherit}
     .go{width:100%;min-height:52px;border:3px solid var(--ink);border-radius:14px;background:var(--pink);box-shadow:0 4px 0 var(--ink);font:400 20px/1 var(--display);cursor:pointer}
     .go:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
   </style>
+  <div class="modal" id="setModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="sTitle" style="text-align:center">
+      <h2 id="sTitle">Settings</h2>
+      <div class="setlist">
+        <button class="tool" id="muteBtn" type="button" aria-pressed="false">Sound on</button>
+        <button class="tool" id="modeBtn" type="button" aria-pressed="false">Cross-eyed mode</button>
+        <button class="tool" id="helpBtn" type="button">How to see it</button>
+      </div>
+      <button class="go" id="setClose" type="button">Done</button>
+    </div>
+  </div>
   <div class="modal" id="helpModal" hidden>
     <div class="card" role="dialog" aria-labelledby="hTitle">
       <h2 id="hTitle">How to see it</h2>
@@ -162,6 +173,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /* ---------- shapes (drawn white on black into a depth canvas) ---------- */
+/* helpers: a polygon from points given relative to the shape's centre and radius, a regular n-sided polygon, and a filled dot */
+const rp = (c, x, y, r, pts) => { c.beginPath(); pts.forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](x + a * r, y + b * r)); c.closePath(); c.fill(); };
+const ngon = (c, x, y, r, n, rot) => { c.beginPath(); for (let i = 0; i < n; i++) { const a = (rot === undefined ? -Math.PI / 2 : rot) + i * 6.2832 / n; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); c.fill(); };
+const dot = (c, x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); };
 const SHAPES = {
   Circle(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); },
   Square(c, x, y, r) { c.fillRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7); },
@@ -200,13 +215,50 @@ const SHAPES = {
   Kite(c, x, y, r) { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r * 0.7, y - r * 0.1); c.lineTo(x, y + r * 0.75); c.lineTo(x - r * 0.7, y - r * 0.1); c.closePath(); c.fill(); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.09; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y + r * 0.75); c.bezierCurveTo(x + r * 0.4, y + r * 0.85, x - r * 0.4, y + r * 1.0, x + r * 0.2, y + r * 1.15); c.stroke(); c.restore(); },
   Sailboat(c, x, y, r) { c.beginPath(); c.moveTo(x - r * 0.95, y + r * 0.5); c.lineTo(x + r * 0.95, y + r * 0.5); c.lineTo(x + r * 0.6, y + r * 0.9); c.lineTo(x - r * 0.6, y + r * 0.9); c.closePath(); c.fill(); c.fillRect(x - r * 0.04, y - r * 0.95, r * 0.08, r * 1.4); c.beginPath(); c.moveTo(x + r * 0.1, y - r * 0.9); c.lineTo(x + r * 0.1, y + r * 0.35); c.lineTo(x + r * 0.85, y + r * 0.35); c.closePath(); c.fill(); c.beginPath(); c.moveTo(x - r * 0.1, y - r * 0.5); c.lineTo(x - r * 0.1, y + r * 0.35); c.lineTo(x - r * 0.7, y + r * 0.35); c.closePath(); c.fill(); },
   Apple(c, x, y, r) { for (const s of [-1, 1]) { c.beginPath(); c.arc(x + s * r * 0.25, y + r * 0.15, r * 0.62, 0, 6.2832); c.fill(); } c.fillRect(x - r * 0.05, y - r * 0.85, r * 0.1, r * 0.4); c.beginPath(); c.ellipse(x + r * 0.3, y - r * 0.65, r * 0.3, r * 0.14, -0.4, 0, 6.2832); c.fill(); },
-  Cactus(c, x, y, r) { c.fillRect(x - r * 0.25, y - r * 0.7, r * 0.5, r * 1.65); c.beginPath(); c.arc(x, y - r * 0.7, r * 0.25, 0, 6.2832); c.fill(); c.fillRect(x - r * 0.75, y - r * 0.1, r * 0.5, r * 0.22); c.fillRect(x - r * 0.75, y - r * 0.5, r * 0.22, r * 0.62); c.fillRect(x + r * 0.25, y + r * 0.15, r * 0.5, r * 0.22); c.fillRect(x + r * 0.53, y - r * 0.3, r * 0.22, r * 0.67); c.fillRect(x - r * 0.5, y + r * 0.8, r, r * 0.25); }
+  Cactus(c, x, y, r) { c.fillRect(x - r * 0.25, y - r * 0.7, r * 0.5, r * 1.65); c.beginPath(); c.arc(x, y - r * 0.7, r * 0.25, 0, 6.2832); c.fill(); c.fillRect(x - r * 0.75, y - r * 0.1, r * 0.5, r * 0.22); c.fillRect(x - r * 0.75, y - r * 0.5, r * 0.22, r * 0.62); c.fillRect(x + r * 0.25, y + r * 0.15, r * 0.5, r * 0.22); c.fillRect(x + r * 0.53, y - r * 0.3, r * 0.22, r * 0.67); c.fillRect(x - r * 0.5, y + r * 0.8, r, r * 0.25); },
+  Pentagon(c, x, y, r) { ngon(c, x, y + r * 0.05, r * 1.08, 5); },
+  Octagon(c, x, y, r) { ngon(c, x, y, r * 1.08, 8, Math.PI / 8); },
+  Ring(c, x, y, r) { dot(c, x, y, r); c.fillStyle = '#000'; dot(c, x, y, r * 0.5); c.fillStyle = '#fff'; },
+  Hourglass(c, x, y, r) { rp(c, x, y, r, [[-.7, -.85], [.7, -.85], [.08, 0], [.7, .85], [-.7, .85], [-.08, 0]]); c.fillRect(x - r * 0.85, y - r, r * 1.7, r * 0.16); c.fillRect(x - r * 0.85, y + r * 0.84, r * 1.7, r * 0.16); },
+  Flag(c, x, y, r) { c.fillRect(x - r * 0.8, y - r, r * 0.13, r * 2); rp(c, x, y, r, [[-.67, -.95], [.9, -.95], [.55, -.5], [.9, -.05], [-.67, -.05]]); },
+  Pencil(c, x, y, r) { c.save(); c.translate(x, y); c.rotate(-Math.PI / 4); c.fillRect(-r * 0.22, -r * 1.0, r * 0.44, r * 1.4); rp(c, 0, 0, r, [[-.22, .45], [.22, .45], [0, 1.1]]); c.fillStyle = '#000'; c.fillRect(-r * 0.23, -r * 0.7, r * 0.46, r * 0.07); c.restore(); },
+  Bone(c, x, y, r) { c.fillRect(x - r * 0.65, y - r * 0.14, r * 1.3, r * 0.28); for (const [a, b] of [[-.72, -.17], [-.72, .17], [.72, -.17], [.72, .17]]) dot(c, x + a * r, y + b * r, r * 0.23); },
+  Cherry(c, x, y, r) { dot(c, x - r * 0.42, y + r * 0.55, r * 0.38); dot(c, x + r * 0.45, y + r * 0.45, r * 0.38); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.09; c.beginPath(); c.moveTo(x - r * 0.42, y + r * 0.2); c.lineTo(x + r * 0.1, y - r * 0.85); c.moveTo(x + r * 0.45, y + r * 0.1); c.lineTo(x + r * 0.1, y - r * 0.85); c.stroke(); c.restore(); c.beginPath(); c.ellipse(x + r * 0.4, y - r * 0.8, r * 0.32, r * 0.13, -0.3, 0, 6.2832); c.fill(); },
+  Carrot(c, x, y, r) { rp(c, x, y, r, [[-.5, -.35], [.5, -.35], [0, 1.05]]); c.beginPath(); c.ellipse(x, y - r * 0.7, r * 0.12, r * 0.33, 0, 0, 6.2832); c.fill(); c.beginPath(); c.ellipse(x - r * 0.25, y - r * 0.62, r * 0.1, r * 0.3, -0.5, 0, 6.2832); c.fill(); c.beginPath(); c.ellipse(x + r * 0.25, y - r * 0.62, r * 0.1, r * 0.3, 0.5, 0, 6.2832); c.fill(); },
+  Pear(c, x, y, r) { dot(c, x, y + r * 0.4, r * 0.62); dot(c, x, y - r * 0.35, r * 0.38); rp(c, x, y, r, [[-.37, -.3], [.37, -.3], [.55, .35], [-.55, .35]]); c.fillRect(x - r * 0.05, y - r * 0.95, r * 0.1, r * 0.35); },
+  IceCream(c, x, y, r) { rp(c, x, y, r, [[-.5, 0], [.5, 0], [0, 1.05]]); dot(c, x, y - r * 0.3, r * 0.55); dot(c, x, y - r * 0.95, r * 0.13); },
+  Lollipop(c, x, y, r) { dot(c, x, y - r * 0.35, r * 0.62); c.fillRect(x - r * 0.05, y + r * 0.2, r * 0.1, r * 0.85); c.save(); c.strokeStyle = '#000'; c.lineWidth = r * 0.09; c.beginPath(); c.arc(x, y - r * 0.35, r * 0.3, 0, 4.5); c.stroke(); c.restore(); },
+  Shield(c, x, y, r) { c.beginPath(); c.moveTo(x - r * 0.8, y - r * 0.85); c.lineTo(x + r * 0.8, y - r * 0.85); c.lineTo(x + r * 0.8, y + r * 0.1); c.quadraticCurveTo(x + r * 0.7, y + r * 0.7, x, y + r * 1.05); c.quadraticCurveTo(x - r * 0.7, y + r * 0.7, x - r * 0.8, y + r * 0.1); c.closePath(); c.fill(); c.fillStyle = '#000'; c.fillRect(x - r * 0.06, y - r * 0.6, r * 0.12, r * 1.1); c.fillRect(x - r * 0.4, y - r * 0.25, r * 0.8, r * 0.12); c.fillStyle = '#fff'; },
+  Bird(c, x, y, r) { c.beginPath(); c.ellipse(x - r * 0.1, y + r * 0.15, r * 0.7, r * 0.5, 0, 0, 6.2832); c.fill(); dot(c, x + r * 0.55, y - r * 0.3, r * 0.32); rp(c, x, y, r, [[.8, -.4], [1.15, -.28], [.8, -.18]]); rp(c, x, y, r, [[-.55, 0], [-1.1, -.45], [-.95, .3]]); c.fillRect(x - r * 0.2, y + r * 0.6, r * 0.08, r * 0.4); c.fillRect(x + r * 0.1, y + r * 0.6, r * 0.08, r * 0.4); },
+  Turtle(c, x, y, r) { c.beginPath(); c.arc(x - r * 0.1, y + r * 0.25, r * 0.8, Math.PI, 0); c.closePath(); c.fill(); dot(c, x + r * 0.95, y + r * 0.05, r * 0.25); c.fillRect(x - r * 0.65, y + r * 0.25, r * 0.25, r * 0.4); c.fillRect(x + r * 0.2, y + r * 0.25, r * 0.25, r * 0.4); rp(c, x, y, r, [[-.9, .25], [-1.15, .4], [-.9, .45]]); },
+  Whale(c, x, y, r) { c.beginPath(); c.ellipse(x - r * 0.1, y + r * 0.2, r * 0.9, r * 0.55, 0, 0, 6.2832); c.fill(); rp(c, x, y, r, [[.65, .15], [1.1, -.5], [.95, .1]]); rp(c, x, y, r, [[.65, .2], [.95, .1], [1.1, .55]]); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.1; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - r * 0.3, y - r * 0.3); c.lineTo(x - r * 0.3, y - r * 0.75); c.lineTo(x - r * 0.55, y - r * 0.95); c.moveTo(x - r * 0.3, y - r * 0.75); c.lineTo(x - r * 0.05, y - r * 0.95); c.stroke(); c.restore(); },
+  Rabbit(c, x, y, r) { c.beginPath(); c.ellipse(x, y + r * 0.4, r * 0.62, r * 0.55, 0, 0, 6.2832); c.fill(); c.beginPath(); c.ellipse(x - r * 0.25, y - r * 0.4, r * 0.18, r * 0.6, -0.12, 0, 6.2832); c.fill(); c.beginPath(); c.ellipse(x + r * 0.25, y - r * 0.4, r * 0.18, r * 0.6, 0.12, 0, 6.2832); c.fill(); c.fillStyle = '#000'; dot(c, x - r * 0.25, y + r * 0.3, r * 0.1); dot(c, x + r * 0.25, y + r * 0.3, r * 0.1); c.fillStyle = '#fff'; },
+  Car(c, x, y, r) { c.fillRect(x - r, y, r * 2, r * 0.5); rp(c, x, y, r, [[-.55, 0], [-.35, -.5], [.45, -.5], [.72, 0]]); c.fillStyle = '#000'; rp(c, x, y, r, [[-.3, -.05], [-.2, -.4], [0, -.4], [0, -.05]]); rp(c, x, y, r, [[.1, -.05], [.1, -.4], [.38, -.4], [.52, -.05]]); dot(c, x - r * 0.6, y + r * 0.5, r * 0.32); dot(c, x + r * 0.6, y + r * 0.5, r * 0.32); c.fillStyle = '#fff'; dot(c, x - r * 0.6, y + r * 0.5, r * 0.22); dot(c, x + r * 0.6, y + r * 0.5, r * 0.22); },
+  Plane(c, x, y, r) { c.beginPath(); c.ellipse(x, y, r * 0.16, r * 0.95, 0, 0, 6.2832); c.fill(); for (const s of [-1, 1]) { rp(c, x, y, r, [[s * .1, -.1], [s * .98, .38], [s * .98, .58], [s * .1, .28]]); rp(c, x, y, r, [[s * .1, .68], [s * .42, .98], [s * .1, .9]]); } },
+  Tent(c, x, y, r) { rp(c, x, y, r, [[-1, .8], [0, -.9], [1, .8]]); c.fillStyle = '#000'; rp(c, x, y, r, [[-.25, .8], [0, .1], [.25, .8]]); c.fillStyle = '#fff'; },
+  Castle(c, x, y, r) { c.fillRect(x - r * 0.8, y - r * 0.2, r * 1.6, r); c.fillRect(x - r * 0.95, y - r * 0.6, r * 0.5, r * 1.4); c.fillRect(x + r * 0.45, y - r * 0.6, r * 0.5, r * 1.4); c.fillStyle = '#000'; c.fillRect(x - r * 0.77, y - r * 0.62, r * 0.14, r * 0.18); c.fillRect(x + r * 0.63, y - r * 0.62, r * 0.14, r * 0.18); c.fillRect(x - r * 0.15, y + r * 0.35, r * 0.3, r * 0.45); c.fillStyle = '#fff'; },
+  Windmill(c, x, y, r) { rp(c, x, y, r, [[-.28, 1], [.28, 1], [.15, -.1], [-.15, -.1]]); for (let i = 0; i < 4; i++) { c.save(); c.translate(x, y - r * 0.1); c.rotate(i * Math.PI / 2 + 0.35); c.fillRect(-r * 0.11, -r * 0.95, r * 0.22, r * 0.95); c.restore(); } dot(c, x, y - r * 0.1, r * 0.15); },
+  Gear(c, x, y, r) { dot(c, x, y, r * 0.72); for (let i = 0; i < 8; i++) { c.save(); c.translate(x, y); c.rotate(i * Math.PI / 4); c.fillRect(-r * 0.17, -r * 1.0, r * 0.34, r * 0.4); c.restore(); } c.fillStyle = '#000'; dot(c, x, y, r * 0.3); c.fillStyle = '#fff'; },
+  Lock(c, x, y, r) { c.fillRect(x - r * 0.7, y - r * 0.05, r * 1.4, r * 1.0); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.2; c.beginPath(); c.arc(x, y - r * 0.1, r * 0.45, Math.PI, 0); c.stroke(); c.restore(); c.fillStyle = '#000'; dot(c, x, y + r * 0.35, r * 0.14); c.fillRect(x - r * 0.05, y + r * 0.35, r * 0.1, r * 0.3); c.fillStyle = '#fff'; },
+  Spade(c, x, y, r) { c.beginPath(); c.moveTo(x, y - r); c.bezierCurveTo(x + r * 0.2, y - r * 0.6, x + r * 1.0, y - r * 0.2, x + r * 0.9, y + r * 0.25); c.bezierCurveTo(x + r * 0.8, y + r * 0.65, x + r * 0.2, y + r * 0.6, x + r * 0.1, y + r * 0.35); c.lineTo(x + r * 0.3, y + r * 0.95); c.lineTo(x - r * 0.3, y + r * 0.95); c.lineTo(x - r * 0.1, y + r * 0.35); c.bezierCurveTo(x - r * 0.2, y + r * 0.6, x - r * 0.8, y + r * 0.65, x - r * 0.9, y + r * 0.25); c.bezierCurveTo(x - r * 1.0, y - r * 0.2, x - r * 0.2, y - r * 0.6, x, y - r); c.fill(); },
+  Club(c, x, y, r) { dot(c, x, y - r * 0.5, r * 0.38); dot(c, x - r * 0.5, y + r * 0.15, r * 0.38); dot(c, x + r * 0.5, y + r * 0.15, r * 0.38); dot(c, x, y, r * 0.3); rp(c, x, y, r, [[-.08, .1], [.08, .1], [.3, .95], [-.3, .95]]); },
+  Drop(c, x, y, r) { dot(c, x, y + r * 0.3, r * 0.7); rp(c, x, y, r, [[-.64, .15], [0, -1], [.64, .15]]); },
+  Flame(c, x, y, r) { c.beginPath(); c.moveTo(x, y - r); c.bezierCurveTo(x + r * 0.2, y - r * 0.5, x + r * 0.8, y - r * 0.1, x + r * 0.7, y + r * 0.4); c.bezierCurveTo(x + r * 0.6, y + r * 0.95, x - r * 0.6, y + r * 0.95, x - r * 0.7, y + r * 0.4); c.bezierCurveTo(x - r * 0.8, y, x - r * 0.3, y - r * 0.2, x, y - r); c.fill(); c.fillStyle = '#000'; dot(c, x, y + r * 0.55, r * 0.25); c.fillStyle = '#fff'; },
+  Trophy(c, x, y, r) { c.beginPath(); c.moveTo(x - r * 0.65, y - r * 0.8); c.lineTo(x + r * 0.65, y - r * 0.8); c.arc(x, y - r * 0.8, r * 0.65, 0, Math.PI); c.closePath(); c.fill(); c.fillRect(x - r * 0.08, y - r * 0.15, r * 0.16, r * 0.6); c.fillRect(x - r * 0.4, y + r * 0.45, r * 0.8, r * 0.22); c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.1; c.beginPath(); c.arc(x - r * 0.65, y - r * 0.5, r * 0.25, Math.PI / 2, Math.PI * 1.5); c.stroke(); c.beginPath(); c.arc(x + r * 0.65, y - r * 0.5, r * 0.25, -Math.PI / 2, Math.PI / 2); c.stroke(); c.restore(); },
+  Envelope(c, x, y, r) { c.fillRect(x - r * 0.95, y - r * 0.6, r * 1.9, r * 1.2); c.save(); c.strokeStyle = '#000'; c.lineWidth = r * 0.1; c.beginPath(); c.moveTo(x - r * 0.95, y - r * 0.6); c.lineTo(x, y + r * 0.1); c.lineTo(x + r * 0.95, y - r * 0.6); c.stroke(); c.restore(); },
+  Speech(c, x, y, r) { c.beginPath(); c.ellipse(x, y - r * 0.1, r * 0.95, r * 0.65, 0, 0, 6.2832); c.fill(); rp(c, x, y, r, [[-.5, .4], [-.6, .95], [-.05, .55]]); },
+  Pin(c, x, y, r) { dot(c, x, y - r * 0.3, r * 0.62); rp(c, x, y, r, [[-.5, -.05], [.5, -.05], [0, 1.0]]); c.fillStyle = '#000'; dot(c, x, y - r * 0.3, r * 0.22); c.fillStyle = '#fff'; },
+  Smiley(c, x, y, r) { dot(c, x, y, r); c.fillStyle = '#000'; dot(c, x - r * 0.33, y - r * 0.25, r * 0.12); dot(c, x + r * 0.33, y - r * 0.25, r * 0.12); c.save(); c.strokeStyle = '#000'; c.lineWidth = r * 0.1; c.lineCap = 'round'; c.beginPath(); c.arc(x, y + r * 0.05, r * 0.5, 0.2, Math.PI - 0.2); c.stroke(); c.restore(); c.fillStyle = '#fff'; },
+  Eye(c, x, y, r) { c.beginPath(); c.moveTo(x - r, y); c.quadraticCurveTo(x, y - r * 1.1, x + r, y); c.quadraticCurveTo(x, y + r * 1.1, x - r, y); c.fill(); c.fillStyle = '#000'; dot(c, x, y, r * 0.4); c.fillStyle = '#fff'; dot(c, x, y, r * 0.16); },
+  Mountain(c, x, y, r) { rp(c, x, y, r, [[-1, .8], [-.35, -.7], [.2, .8]]); rp(c, x, y, r, [[-.1, .8], [.5, -.2], [1.05, .8]]); },
+  Paw(c, x, y, r) { c.beginPath(); c.ellipse(x, y + r * 0.35, r * 0.5, r * 0.42, 0, 0, 6.2832); c.fill(); dot(c, x - r * 0.7, y - r * 0.1, r * 0.2); dot(c, x - r * 0.25, y - r * 0.55, r * 0.22); dot(c, x + r * 0.25, y - r * 0.55, r * 0.22); dot(c, x + r * 0.7, y - r * 0.1, r * 0.2); },
+  Rainbow(c, x, y, r) { c.save(); c.strokeStyle = '#fff'; c.lineWidth = r * 0.17; for (const k of [0.9, 0.62, 0.34]) { c.beginPath(); c.arc(x, y + r * 0.5, k * r, Math.PI, 0); c.stroke(); } c.restore(); }
 };
 const NAMES = Object.keys(SHAPES);
 /* Shapes unlock in tiers so early rounds stay easy and later rounds keep surprising you. */
-const EASY = ['Circle', 'Square', 'Triangle', 'Diamond', 'Star', 'Heart', 'Plus', 'Arrow', 'Moon', 'House', 'Hexagon', 'Sun'];
-const MEDIUM = ['Bolt', 'Tree', 'Fish', 'Crown', 'Flower', 'Cloud', 'Leaf', 'Apple', 'Bell', 'Balloon', 'Mug', 'Note'];
-const poolFor = (rd, all) => all || rd > 7 ? NAMES : rd > 3 ? EASY.concat(MEDIUM) : EASY;
+const EASY = ['Circle', 'Square', 'Triangle', 'Diamond', 'Star', 'Heart', 'Plus', 'Arrow', 'Moon', 'House', 'Hexagon', 'Sun', 'Ring', 'Drop', 'Mountain'];
+const MEDIUM = ['Bolt', 'Tree', 'Fish', 'Crown', 'Flower', 'Cloud', 'Leaf', 'Apple', 'Bell', 'Balloon', 'Mug', 'Note', 'Flag', 'Pencil', 'Bone', 'Cherry', 'Carrot', 'Pear', 'IceCream', 'Lollipop', 'Shield', 'Spade', 'Club', 'Flame', 'Envelope', 'Speech', 'Pin', 'Smiley', 'Octagon', 'Pentagon', 'Hourglass', 'Paw'];
+const poolFor = (rd, all) => all || rd > 10 ? NAMES : rd > 3 ? EASY.concat(MEDIUM) : EASY;
 
 /* ---------- state + saved best (this browser only) ---------- */
 const KEY = 'popout_proto_v1'; let best = 0, streak = 0, won = '', tried = '', found = [], runs = 0;
@@ -318,7 +370,7 @@ function buildDepth() {
 function render() {
   depthCv = buildDepth();
   const d = depthCv.getContext('2d').getImageData(0, 0, iw, ih).data;
-  const A = clamp(0.62 - round * 0.03, 0.26, 0.62), ramp = round >= 4 ? Math.min(0.2, 0.03 * (round - 3)) : 0;
+  const A = shown ? 0.74 : clamp(0.62 - round * 0.03, 0.26, 0.62), ramp = shown ? 0 : round >= 4 ? Math.min(0.2, 0.03 * (round - 3)) : 0;
   const rr = rng(seed), pick = palette(rr);
   const img = ctx.createImageData(iw, ih), pix = img.data;
   const z = new Float32Array(iw), same = new Int32Array(iw), col = new Array(iw);
@@ -383,13 +435,12 @@ function reveal() {
   blit();
   return prev;
 }
+/* Boost 3D: same dots, stronger depth for the rest of the round, so the shape pops out more without being drawn on the screen. */
 function outline() {
   if (answered || shown || !depthCv) return;
-  showRewardedAd('Show the outline').then((ok) => {
-    if (!ok || answered || shown) return; shown = true; hud();
-    const snap = ctx.getImageData(0, 0, iw, ih);
-    ctx.globalAlpha = 0.55; ctx.drawImage(depthCv, 0, 14, iw, ih - 14, 0, 14, iw, ih - 14); ctx.globalAlpha = 1; blit();
-    setTimeout(() => { if (!answered) { ctx.putImageData(snap, 0, 0); blit(); } }, 1600);
+  showRewardedAd('Boost the 3D').then((ok) => {
+    if (!ok || answered || shown) return; shown = true; hud(); render();
+    say('Depth boosted', 'ok'); setTimeout(hideSay, 1100);
   });
 }
 function peek() {
@@ -463,7 +514,9 @@ $('hintBtn').addEventListener('click', peek);
 $('dailyBtn').addEventListener('click', () => { if (tried !== dayKey()) nextRound(true); });
 $('dailyAgain').addEventListener('click', restart);
 $('muteBtn').addEventListener('click', () => { muted = !muted; $('muteBtn').setAttribute('aria-pressed', muted); $('muteBtn').textContent = muted ? 'Sound off' : 'Sound on'; });
-$('helpBtn').addEventListener('click', () => { $('helpModal').hidden = false; });
+$('helpBtn').addEventListener('click', () => { $('setModal').hidden = true; $('helpModal').hidden = false; });
+$('setBtn').addEventListener('click', () => { $('setModal').hidden = false; });
+$('setClose').addEventListener('click', () => { $('setModal').hidden = true; });
 $('helpClose').addEventListener('click', () => { $('helpModal').hidden = true; });
 $('modeBtn').addEventListener('click', () => { cross = !cross; $('modeBtn').setAttribute('aria-pressed', cross); if (!answered) render(); });
 let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); if (target) render(); }, 150); });

@@ -22,6 +22,29 @@ if (fs.existsSync(man)) {
   console.log('patched AndroidManifest.xml');
 }
 
+// Keep the screen on while the app is open (a stereogram takes a while to focus on, and the screen must not dim mid-look).
+// Sets Android's keep-screen-on flag on the main window. It lasts only while Pop-Out is on screen.
+const javaDir = path.join(root, 'android/app/src/main/java');
+const findMain = (d) => { if (!fs.existsSync(d)) return null; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { const r = findMain(f); if (r) return r; } else if (e.name === 'MainActivity.java') return f; } return null; };
+const mainJava = findMain(javaDir);
+if (mainJava) {
+  let j = fs.readFileSync(mainJava, 'utf8');
+  if (!j.includes('FLAG_KEEP_SCREEN_ON')) {
+    const re = /public class MainActivity extends BridgeActivity\s*\{\s*\}/;
+    if (re.test(j)) {
+      j = j.replace(re, `public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(android.os.Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+}`);
+      fs.writeFileSync(mainJava, j);
+      console.log('patched MainActivity.java (keep screen on)');
+    } else console.warn('WARNING: MainActivity.java has an unexpected shape, so keep-screen-on was NOT applied.');
+  }
+} else if (fs.existsSync(path.join(root, 'android'))) console.warn('WARNING: MainActivity.java not found, so keep-screen-on was NOT applied.');
+
 // Launch screen: every layer before the web view is the game's dark indigo, so nothing flashes white or black.
 const resDir = path.join(root, 'android/app/src/main/res/values');
 const stylesFile = path.join(resDir, 'styles.xml');

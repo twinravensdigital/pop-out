@@ -1,6 +1,6 @@
 # Pop-Out
 
-A free hidden-3D (stereogram) puzzle game. Single-page game in `index.html`, wrapped for Android with Capacitor. Ads: AdMob rewarded video ("rule out 1 answer").
+A free hidden-3D (stereogram) puzzle game. Single-page game in `index.html`, wrapped for Android with Capacitor. Ads: AdMob rewarded video ("rule out 1 answer", "boost 3D", "extra life") plus an interstitial every 3rd game over.
 
 ## First-time setup (GitHub)
 Settings > Secrets and variables > Actions > New repository secret:

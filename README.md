@@ -29,8 +29,8 @@ Test ads only (`testing: true`) are safe to click while developing. Never click 
 All-time, weekly and daily-streak boards that every player shares. Until you fill in the two values below, the Leaderboard button stays hidden and the game works as before.
 1. Make a free project at supabase.com (Settings can stay on defaults).
 2. SQL Editor > New query > paste all of `supabase-setup.sql` > Run. This creates the table and two functions, and locks the table so the game can only use those functions.
-3. Project Settings > API: copy the Project URL and the `anon` public key.
-4. In `index.html`, fill in `const LB = { url: '...', key: '...' }`. The anon key is meant to be public, so it is fine to commit.
+3. Copy the Project URL (Project Settings > Data API) and the publishable key `sb_publishable_...` (Project Settings > API Keys). Never use the secret or `service_role` key.
+4. In `index.html`, fill in `const LB = { url: '...', key: '...' }`. The publishable key is meant to be public, so it is fine to commit.
 5. Rebuild the app.
 
 Notes

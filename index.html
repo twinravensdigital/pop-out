@@ -342,7 +342,7 @@ const liveStreak = () => { const y = new Date(); y.setDate(y.getDate() - 1); ret
 let combo = 0, revived = false, shown = false, cross = false, round = 0, score = 0, lives = 3, target = '', seed = 1, answered = false, peeked = false, daily = false, muted = false, actx = null;
 
 /* ---------- shared leaderboard (Supabase). Leave url and key empty and the whole feature stays hidden. ---------- */
-const LB = { url: '', key: '' };   // url like https://abcd1234.supabase.co  and the project's public "anon" key (safe to ship; the SQL file locks the table down)
+const LB = { url: 'https://ttczqjckdilglsfyjgfb.supabase.co', key: 'sb_publishable_qJJ1L4lbDNLv7WvyCIUKFw_g0Iw2w0d' };   // url like https://abcd1234.supabase.co  and the project's PUBLISHABLE key (sb_publishable_...) or the legacy anon key. Never the secret / service_role key.
 const lbOn = !!(LB.url && LB.key);
 let pid = '', pname = '', lbKind = 'all', pend = null;
 try { pid = localStorage.getItem('popout_pid') || ''; pname = localStorage.getItem('popout_name') || ''; pend = JSON.parse(localStorage.getItem('popout_pend') || 'null'); } catch (e) {}
@@ -351,7 +351,7 @@ const NAME_RE = /^[A-Za-z0-9 _-]{3,14}$/;
 async function lbCall(fn, body) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
   try {
-    const res = await fetch(LB.url + '/rest/v1/rpc/' + fn, { method: 'POST', signal: ctl.signal, headers: { apikey: LB.key, Authorization: 'Bearer ' + LB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await fetch(LB.url + '/rest/v1/rpc/' + fn, { method: 'POST', signal: ctl.signal, headers: Object.assign({ apikey: LB.key, 'Content-Type': 'application/json' }, LB.key.startsWith('eyJ') ? { Authorization: 'Bearer ' + LB.key } : {}), body: JSON.stringify(body) });
     if (!res.ok) throw new Error('http ' + res.status);
     return await res.json();
   } finally { clearTimeout(t); }

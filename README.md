@@ -1,0 +1,26 @@
+# Pop-Out
+
+A free hidden-3D (stereogram) puzzle game. Single-page game in `index.html`, wrapped for Android with Capacitor. Ads: AdMob rewarded video ("rule out 2 answers").
+
+## First-time setup (GitHub)
+Settings > Secrets and variables > Actions > New repository secret:
+
+| Secret | What |
+|---|---|
+| `ANDROID_KEYSTORE_B64` | upload keystore as base64 text (make a new one for this app) |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | key alias (upload) |
+| `ANDROID_KEY_PASSWORD` | key password |
+| `ADMOB_APP_ID` | optional while testing. AdMob app id `ca-app-pub-...~...`. Without it Google's test id is used |
+
+## Builds
+- **Android test build**: Actions tab > run it > download the APK from the run.
+- **Android release bundle (for Google Play)**: Actions tab > run it > download the `.aab`. The version number goes up on every run.
+
+## Before the Play release
+1. Create the app in AdMob, then put your real ad unit id in `index.html` (`const AD = ...`), and set `testing: false`.
+2. Set the `ADMOB_APP_ID` secret.
+3. Add a privacy policy page (ads collect an advertising id) and fill in Play Console's Data safety and Ads declarations.
+4. Package name is `com.twinravensdigital.popout`. It can't be changed after you publish.
+
+Test ads only (`testing: true`) are safe to click while developing. Never click real ads on your own app.

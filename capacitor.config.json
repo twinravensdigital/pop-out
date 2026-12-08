@@ -1,0 +1,23 @@
+{
+  "appId": "com.twinravensdigital.popout",
+  "appName": "Pop-Out",
+  "webDir": "www",
+  "backgroundColor": "#150f3d",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "backgroundColor": "#150f3d",
+      "style": "DARK"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "launchAutoHide": true,
+      "launchFadeOutDuration": 120,
+      "backgroundColor": "#150f3d",
+      "showSpinner": false
+    }
+  }
+}

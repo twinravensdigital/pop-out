@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pop-Out</title>
+<meta name="claude:search" content="Pop-Out is a Magic Eye style autostereogram game. Stare through a field of random dots until a hidden 3D shape floats out, then pick which shape it is. Rounds get harder with subtler depth. Works for parallel (wall-eyed) or cross-eyed viewing. 90s mall-poster look.">
+<link rel="stylesheet" href="./fonts.css">
+<style>
+/* 90s mall-poster: deep indigo ground, hot magenta and teal edges, chunky Bungee headings. Dark by design, since a dark frame helps the eyes relax on the dots. */
+:root{
+  --bg:#150f3d; --bg2:#231a63; --ink:#fff7ec; --soft:#b9b1e6; --pink:#ff3cac; --teal:#2de2c8; --yellow:#ffe14d;
+  --display:"Bungee",system-ui,sans-serif; --body:"Space Grotesk",system-ui,sans-serif; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(120% 70% at 50% 0%,var(--bg2),var(--bg) 70%) fixed;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(env(safe-area-inset-bottom,0px) + 16px)}
+main{max-width:540px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+button{font:inherit;color:inherit}
+</style>
+</head>
+<body>
+<main>
+  <style>
+    .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .brand{margin:0;font:400 28px/1 var(--display);letter-spacing:.02em;color:var(--ink);text-shadow:2px 2px 0 var(--pink),4px 4px 0 var(--teal)}
+    .stats{display:flex;gap:6px}
+    .chip{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:2px 11px;border:2px solid var(--teal);border-radius:999px;font:700 14px/1 var(--body);background:rgba(45,226,200,.08)}
+    .chip b{font:400 14px/1 var(--display);color:var(--yellow)}
+    .lives{letter-spacing:2px;color:var(--pink)}
+  </style>
+  <header class="top">
+    <h1 class="brand">Pop-Out</h1>
+    <div class="stats">
+      <span class="chip">Score <b id="score">0</b></span>
+      <span class="chip lives" id="lives" aria-label="Lives">♥♥♥</span>
+    </div>
+  </header>
+
+  <style>
+    .frame{position:relative;align-self:center;padding:8px;border:3px solid var(--pink);border-radius:18px;background:#0b0725;box-shadow:0 0 0 3px var(--teal),0 10px 28px rgba(0,0,0,.45)}
+    canvas{display:block;image-rendering:pixelated;border-radius:8px;touch-action:manipulation}
+    .flash{position:absolute;left:8px;right:8px;bottom:8px;padding:10px 12px;border-radius:0 0 8px 8px;text-align:center;font:400 20px/1.1 var(--display);background:rgba(11,7,37,.88);transition:opacity .2s}
+    .flash.off{opacity:0;pointer-events:none}
+    .flash.ok{color:var(--teal)}.flash.bad{color:var(--pink)}
+    .tip{margin:0;text-align:center;font:500 14px/1.35 var(--body);color:var(--soft)}
+  </style>
+  <div class="frame">
+    <canvas id="cv" aria-label="Hidden 3D picture made of random dots. Relax your eyes to see a shape."></canvas>
+    <div class="flash off" id="flash" role="status" aria-live="polite"></div>
+  </div>
+  <p class="tip" id="tip">Hold the screen close, look <em>through</em> it, pull back slowly.</p>
+
+  <style>
+    .q{margin:2px 0 -4px;text-align:center;font:400 15px/1 var(--display);letter-spacing:.04em;color:var(--yellow)}
+    .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .opt{min-height:54px;padding:6px 10px;border:3px solid var(--ink);border-radius:14px;background:var(--bg2);box-shadow:0 4px 0 var(--teal);font:400 17px/1.1 var(--display);letter-spacing:.03em;cursor:pointer;transition:transform .08s,box-shadow .08s,background .15s}
+    .opt:active{transform:translateY(3px);box-shadow:0 1px 0 var(--teal)}
+    .opt:focus-visible,.tool:focus-visible,.go:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+    .opt.right{background:#0f6b5d;border-color:var(--teal)}
+    .opt.wrong{background:#6e1450;border-color:var(--pink)}
+    .opt:disabled{cursor:default}
+    .tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+    .tool{min-height:42px;padding:4px 14px;border:2px solid var(--soft);border-radius:999px;background:transparent;font:700 14px/1 var(--body);cursor:pointer}
+    .tool[aria-pressed="true"]{border-color:var(--yellow);color:var(--yellow)}
+    .tool:disabled{opacity:.4}
+  </style>
+  <p class="q">What's hiding?</p>
+  <div class="opts" id="opts"></div>
+  <div class="tools">
+    <button class="tool" id="hintBtn" type="button">Rule out 2 (watch ad)</button>
+    <button class="tool" id="dailyBtn" type="button">Daily picture</button>
+    <button class="tool" id="muteBtn" type="button" aria-pressed="false">Sound on</button>
+    <button class="tool" id="modeBtn" type="button" aria-pressed="false">Cross-eyed mode</button>
+    <button class="tool" id="helpBtn" type="button">How to see it</button>
+  </div>
+
+  <style>
+    .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(8,5,28,.82);z-index:5}
+    .modal[hidden]{display:none}
+    .card{width:min(100%,420px);max-height:92vh;overflow:auto;padding:20px 18px 18px;border:3px solid var(--pink);border-radius:20px;background:var(--bg2);box-shadow:0 0 0 3px var(--teal)}
+    .card h2{margin:0 0 8px;font:400 26px/1.05 var(--display);text-shadow:2px 2px 0 var(--pink)}
+    .card ol{margin:0 0 14px;padding-left:22px;font:500 16px/1.4 var(--body)}
+    .card li{margin-bottom:6px}
+    .card p{margin:0 0 14px;font:500 15px/1.4 var(--body);color:var(--soft)}
+    .adbox{display:flex;flex-direction:column;align-items:center;justify-content:center;height:150px;margin:0 0 14px;border:2px dashed var(--soft);border-radius:12px;font:400 18px/1.2 var(--display);color:var(--soft)}
+    .adbox small{margin-top:6px;font:500 13px/1.3 var(--body)}
+    .big{font:400 54px/1 var(--display);color:var(--yellow);margin:0 0 4px}
+    .go{width:100%;min-height:52px;border:3px solid var(--ink);border-radius:14px;background:var(--pink);box-shadow:0 4px 0 var(--ink);font:400 20px/1 var(--display);cursor:pointer}
+    .go:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+  </style>
+  <div class="modal" id="helpModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="hTitle">
+      <h2 id="hTitle">How to see it</h2>
+      <ol>
+        <li>Hold your phone close, about 6 inches away.</li>
+        <li>Don't look <em>at</em> the dots. Look through the screen like it's a window to something far away.</li>
+        <li>Two small dots sit at the top. Relax until they become <b>three</b>, then hold that.</li>
+        <li>Slowly pull back. The shape floats out. Give it ten seconds.</li>
+      </ol>
+      <p>If your eyes cross the other way, flip on Cross-eyed mode and look at the tip of your nose instead.</p>
+      <button class="go" id="helpClose" type="button">Got it</button>
+    </div>
+  </div>
+  <div class="modal" id="adModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="aTitle" style="text-align:center">
+      <h2 id="aTitle">Rule out 2</h2>
+      <div class="adbox">Ad placeholder<br><small>A real rewarded video plays here in the Android app.</small></div>
+      <button class="go" id="adClaim" type="button" disabled>Reward in 3…</button>
+      <button class="tool" id="adNo" type="button" style="margin-top:10px">No thanks</button>
+    </div>
+  </div>
+  <div class="modal" id="dailyModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="dTitle" style="text-align:center">
+      <h2 id="dTitle">Daily solved!</h2>
+      <p id="dSub"></p>
+      <button class="go" id="dailyAgain" type="button">Play endless</button>
+    </div>
+  </div>
+  <div class="modal" id="overModal" hidden>
+    <div class="card" role="dialog" aria-labelledby="oTitle" style="text-align:center">
+      <h2 id="oTitle">Game over</h2>
+      <div class="big" id="overScore">0</div>
+      <p id="overSub">Best: 0</p>
+      <button class="go" id="again" type="button">Play again</button>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ---------- shapes (drawn white on black into a depth canvas) ---------- */
+const SHAPES = {
+  Circle(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); },
+  Square(c, x, y, r) { c.fillRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7); },
+  Triangle(c, x, y, r) { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r * 1.05, y + r * 0.8); c.lineTo(x - r * 1.05, y + r * 0.8); c.closePath(); c.fill(); },
+  Diamond(c, x, y, r) { c.beginPath(); c.moveTo(x, y - r * 1.1); c.lineTo(x + r * 0.8, y); c.lineTo(x, y + r * 1.1); c.lineTo(x - r * 0.8, y); c.closePath(); c.fill(); },
+  Star(c, x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r * 0.45 : r * 1.12; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); c.fill(); },
+  Heart(c, x, y, r) { c.beginPath(); c.moveTo(x, y + r * 0.95); c.bezierCurveTo(x - r * 1.5, y - r * 0.1, x - r * 0.9, y - r * 1.15, x, y - r * 0.4); c.bezierCurveTo(x + r * 0.9, y - r * 1.15, x + r * 1.5, y - r * 0.1, x, y + r * 0.95); c.fill(); },
+  Plus(c, x, y, r) { const t = r * 0.38; c.fillRect(x - t, y - r, t * 2, r * 2); c.fillRect(x - r, y - t, r * 2, t * 2); },
+  Arrow(c, x, y, r) { c.beginPath(); c.moveTo(x - r, y - r * 0.3); c.lineTo(x + r * 0.2, y - r * 0.3); c.lineTo(x + r * 0.2, y - r * 0.85); c.lineTo(x + r * 1.05, y); c.lineTo(x + r * 0.2, y + r * 0.85); c.lineTo(x + r * 0.2, y + r * 0.3); c.lineTo(x - r, y + r * 0.3); c.closePath(); c.fill(); },
+  Moon(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill(); c.fillStyle = '#000'; c.beginPath(); c.arc(x + r * 0.5, y - r * 0.12, r * 0.86, 0, 6.2832); c.fill(); c.fillStyle = '#fff'; },
+  House(c, x, y, r) { c.fillRect(x - r * 0.7, y - r * 0.05, r * 1.4, r * 0.95); c.beginPath(); c.moveTo(x - r * 1.0, y); c.lineTo(x, y - r * 0.95); c.lineTo(x + r * 1.0, y); c.closePath(); c.fill(); },
+  Bolt(c, x, y, r) { c.beginPath(); [[.15,-1],[-.65,.1],[-.05,.1],[-.2,1],[.7,-.15],[.05,-.15]].forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](x + a * r, y + b * r)); c.closePath(); c.fill(); },
+  Tree(c, x, y, r) { c.fillRect(x - r * 0.15, y + r * 0.45, r * 0.3, r * 0.55); for (const [dy, w] of [[-0.95, 0.55], [-0.45, 0.8], [0.05, 1.0]]) { c.beginPath(); c.moveTo(x, y + r * dy); c.lineTo(x + r * w, y + r * (dy + 0.6)); c.lineTo(x - r * w, y + r * (dy + 0.6)); c.closePath(); c.fill(); } },
+  Fish(c, x, y, r) { c.beginPath(); c.ellipse(x - r * 0.15, y, r * 0.85, r * 0.52, 0, 0, 6.2832); c.fill(); c.beginPath(); c.moveTo(x + r * 0.5, y); c.lineTo(x + r * 1.1, y - r * 0.5); c.lineTo(x + r * 1.1, y + r * 0.5); c.closePath(); c.fill(); },
+  Crown(c, x, y, r) { c.beginPath(); [[-1,.7],[-1,-.5],[-.5,0],[0,-.85],[.5,0],[1,-.5],[1,.7]].forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo'](x + a * r, y + b * r)); c.closePath(); c.fill(); },
+  Flower(c, x, y, r) { for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 1.2566; c.beginPath(); c.arc(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.45, 0, 6.2832); c.fill(); } c.beginPath(); c.arc(x, y, r * 0.5, 0, 6.2832); c.fill(); },
+  Cloud(c, x, y, r) { c.fillRect(x - r * 0.8, y, r * 1.6, r * 0.45); for (const [a, b, k] of [[-.55, .1, .4], [-.1, -.3, .6], [.45, 0, .45]]) { c.beginPath(); c.arc(x + a * r, y + b * r, k * r, 0, 6.2832); c.fill(); } }
+};
+const NAMES = Object.keys(SHAPES);
+
+/* ---------- state + saved best (this browser only) ---------- */
+const KEY = 'popout_proto_v1'; let best = 0, streak = 0, won = '', tried = '';
+try { const sv = JSON.parse(localStorage.getItem(KEY) || '{}'); best = +sv.best || 0; streak = +sv.streak || 0; won = sv.won || ''; tried = sv.tried || ''; } catch (e) {}
+const saveBest = () => { try { localStorage.setItem(KEY, JSON.stringify({ best, streak, won, tried })); } catch (e) {} };
+const dayKey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function hash(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const liveStreak = () => { const y = new Date(); y.setDate(y.getDate() - 1); return won === dayKey() || won === dayKey(y) ? streak : 0; };
+let cross = false, round = 0, score = 0, lives = 3, target = '', seed = 1, answered = false, peeked = false, daily = false, muted = false, actx = null;
+
+/* sound + haptics (no audio files; tiny synth beeps) */
+function sfx(kind) {
+  try { if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 18 : [35, 40, 35]); } catch (e) {}
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = kind === 'ok' ? [[659, 0], [880, 0.09]] : [[220, 0], [165, 0.12]];
+    for (const [f, t] of notes) { const o = actx.createOscillator(), g = actx.createGain(); o.type = kind === 'ok' ? 'triangle' : 'sawtooth'; o.frequency.value = f; const t0 = actx.currentTime + t; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.13, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2); o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0 + 0.22); }
+  } catch (e) {}
+}
+
+/* Rewarded ad. In the Android app this plays an AdMob rewarded video (native.js puts the plugin on window.Capacitor.Plugins.AdMob).
+   In a plain browser it shows a placeholder so the game still runs. Replace the test ad unit with the real one from AdMob before release. */
+const AD = { testing: true, rewarded: 'ca-app-pub-3940256099942544/5224354917' };
+function showRewardedAd() {
+  const A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+  if (!A) return placeholderAd();
+  return new Promise((resolve) => {
+    let earned = false, off = [], finished = false;
+    const done = (v) => { if (finished) return; finished = true; off.forEach((h) => { try { h.remove(); } catch (e) {} }); resolve(v); };
+    const fail = () => { say('No ad ready. Try again soon.', 'bad'); setTimeout(hideSay, 1800); done(false); };
+    (async () => {
+      try {
+        off.push(await A.addListener('onRewardedVideoAdReward', () => { earned = true; }));
+        off.push(await A.addListener('onRewardedVideoAdDismissed', () => done(earned)));
+        off.push(await A.addListener('onRewardedVideoAdFailedToLoad', fail));
+        off.push(await A.addListener('onRewardedVideoAdFailedToShow', fail));
+        await A.prepareRewardVideoAd({ adId: AD.rewarded, isTesting: AD.testing });
+        await A.showRewardVideoAd();
+      } catch (e) { fail(); }
+    })();
+  });
+}
+function placeholderAd() {
+  return new Promise((resolve) => {
+    const m = $('adModal'), claim = $('adClaim'), no = $('adNo'); let n = 3;
+    m.hidden = false; claim.disabled = true; claim.textContent = 'Reward in ' + n + '…';
+    const iv = setInterval(() => { n--; if (n > 0) claim.textContent = 'Reward in ' + n + '…'; else { clearInterval(iv); claim.disabled = false; claim.textContent = 'Claim hint'; } }, 1000);
+    const done = (v) => { clearInterval(iv); m.hidden = true; claim.onclick = no.onclick = null; resolve(v); };
+    claim.onclick = () => done(true); no.onclick = () => done(false);
+  });
+}
+
+/* ---------- picture generation ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d');
+let iw = 180, ih = 150, px = 2, E = 76, depthCv = null;
+const MU = 1 / 3;
+const sepOf = (z) => Math.round((1 - MU * z) * E / (2 - MU * z));
+
+function layout() {
+  const avail = Math.min(window.innerWidth - 24 - 22, 500);
+  px = avail > 440 ? 3 : 2;
+  iw = Math.floor(avail / px); ih = Math.round(iw * 0.82); E = Math.round(iw * 0.42);
+  cv.width = iw; cv.height = ih; cv.style.width = iw * px + 'px'; cv.style.height = ih * px + 'px';
+}
+function palette(r) {
+  if (round < 6) return () => [Math.floor(r() * 256), Math.floor(r() * 256), Math.floor(r() * 256)];
+  const a = [[255, 60, 172], [45, 226, 200]], b = [[255, 225, 77], [90, 70, 220]];
+  const pair = round % 2 ? a : b;
+  return () => { const p = pair[r() < 0.5 ? 0 : 1], j = (Math.random() * 0) | 0; return [p[0], p[1], p[2]]; };
+}
+
+function buildDepth() {
+  const dc = document.createElement('canvas'); dc.width = iw; dc.height = ih;
+  const c = dc.getContext('2d'); c.fillStyle = '#000'; c.fillRect(0, 0, iw, ih); c.fillStyle = '#fff';
+  const r = Math.min(iw, ih) * clamp(0.36 - round * 0.008, 0.26, 0.36);
+  SHAPES[target](c, iw / 2, ih * 0.52, r);
+  const out = document.createElement('canvas'); out.width = iw; out.height = ih;
+  const o = out.getContext('2d'); try { o.filter = 'blur(1.2px)'; } catch (e) {} o.drawImage(dc, 0, 0); o.filter = 'none';
+  return out;
+}
+
+function render() {
+  depthCv = buildDepth();
+  const d = depthCv.getContext('2d').getImageData(0, 0, iw, ih).data;
+  const A = clamp(0.62 - round * 0.03, 0.26, 0.62), ramp = round >= 4 ? Math.min(0.2, 0.03 * (round - 3)) : 0;
+  const rr = rng(seed), pick = palette(rr);
+  const img = ctx.createImageData(iw, ih), pix = img.data;
+  const z = new Float32Array(iw), same = new Int32Array(iw), col = new Array(iw);
+  for (let y = 0; y < ih; y++) {
+    for (let x = 0; x < iw; x++) {
+      const s = d[(y * iw + x) * 4] / 255, base = ramp * (y / ih);
+      z[x] = clamp(cross ? A * (1 - s) + base : A * s + base, 0, 0.98);
+      same[x] = x;
+    }
+    for (let x = 0; x < iw; x++) {
+      const s = sepOf(z[x]); let left = x - (s >> 1), right = left + s;
+      if (left < 0 || right >= iw) continue;
+      let t = 1, zt, vis;
+      do {
+        zt = z[x] + 2 * (2 - MU * z[x]) * t / (MU * E);
+        const zl = x - t >= 0 ? z[x - t] : -1, zr = x + t < iw ? z[x + t] : -1;
+        vis = zl < zt && zr < zt; t++;
+      } while (vis && zt < 1);
+      if (!vis) continue;
+      let k = same[left];
+      while (k !== left && k !== right) { if (k < right) left = k; else { left = right; right = k; } k = same[left]; }
+      same[left] = right;
+    }
+    for (let x = iw - 1; x >= 0; x--) { col[x] = same[x] === x ? pick() : col[same[x]]; }
+    for (let x = 0; x < iw; x++) { const i = (y * iw + x) * 4, c = col[x]; pix[i] = c[0]; pix[i + 1] = c[1]; pix[i + 2] = c[2]; pix[i + 3] = 255; }
+  }
+  ctx.putImageData(img, 0, 0);
+  // eye guides: two dots whose spacing matches the flat background
+  const g = sepOf(0), gx = iw / 2, gy = 7;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, iw, 14);
+  ctx.fillStyle = '#fff7ec';
+  for (const sx of [gx - g / 2, gx + g / 2]) { ctx.beginPath(); ctx.arc(sx, gy, 2.6, 0, 6.2832); ctx.fill(); }
+}
+
+/* ---------- game flow ---------- */
+function say(text, kind) { const f = $('flash'); f.textContent = text; f.className = 'flash ' + (kind || ''); }
+function hideSay() { $('flash').classList.add('off'); }
+function hud() {
+  $('score').textContent = score; $('lives').textContent = '♥'.repeat(lives) + '♡'.repeat(3 - lives);
+  $('hintBtn').disabled = answered || peeked; const dn = tried === dayKey(); $('dailyBtn').disabled = dn && !daily; $('dailyBtn').textContent = dn ? 'Daily ✓' + (liveStreak() ? ' · ' + liveStreak() + '🔥' : '') : 'Daily picture';
+}
+function nextRound(dailyMode) {
+  daily = !!dailyMode; answered = false; peeked = false;
+  let r = Math.random;
+  if (daily) { r = rng(hash(dayKey())); round = 5; seed = (r() * 1e9) | 0; } else { round++; seed = (Math.random() * 1e9) | 0; }
+  target = NAMES[Math.floor(r() * NAMES.length)];
+  const shuf = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+  const opts = shuf([target, ...shuf(NAMES.filter((n) => n !== target)).slice(0, 3)]);
+  const box = $('opts'); box.innerHTML = '';
+  for (const n of opts) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.textContent = n; b.dataset.n = n;
+    b.addEventListener('click', () => answer(b)); box.appendChild(b);
+  }
+  hideSay(); render(); hud();
+  $('tip').textContent = daily ? 'Daily picture · one try, same for everyone' : (round === 1 ? 'Hold the screen close, look through it, pull back slowly.' : 'Round ' + round + (round >= 4 ? ' · the depth gets subtler' : ''));
+}
+function reveal() {
+  const prev = ctx.getImageData(0, 0, iw, ih);
+  ctx.globalAlpha = 0.7; ctx.drawImage(depthCv, 0, 14, iw, ih - 14, 0, 14, iw, ih - 14); ctx.globalAlpha = 1;
+  return prev;
+}
+function peek() {
+  if (answered || peeked) return;
+  showRewardedAd().then((ok) => {
+    if (!ok || answered || peeked) return;
+    peeked = true; hud();
+    const wrong = [...document.querySelectorAll('.opt')].filter((b) => b.dataset.n !== target).sort(() => Math.random() - 0.5).slice(0, 2);
+    wrong.forEach((b) => { b.disabled = true; b.style.opacity = '0.3'; });
+    say('Two ruled out', 'ok'); setTimeout(hideSay, 1100);
+  });
+}
+function answer(btn) {
+  if (answered) return; answered = true;
+  const ok = btn.dataset.n === target;
+  document.querySelectorAll('.opt').forEach((b) => { b.disabled = true; if (b.dataset.n === target) b.classList.add('right'); });
+  if (ok) { if (!daily) score += 10 + Math.min(round, 10); say('Nice eyes!', 'ok'); sfx('ok'); }
+  else { btn.classList.add('wrong'); if (!daily) lives--; say('It was a ' + target, 'bad'); sfx('bad'); }
+  hud(); reveal();
+  if (daily) { finishDaily(ok); return; }
+  if (score > best) { best = score; saveBest(); }
+  setTimeout(() => { if (lives <= 0) over(); else nextRound(); }, ok ? 900 : 1700);
+}
+function finishDaily(ok) {
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  tried = dayKey();
+  if (ok) { streak = won === dayKey(y) ? streak + 1 : 1; won = dayKey(); }
+  saveBest();
+  setTimeout(() => {
+    $('dTitle').textContent = ok ? 'Daily solved!' : 'Missed today';
+    $('dSub').textContent = ok ? (liveStreak() + '-day streak. New picture tomorrow.') : 'New picture tomorrow. Your streak waits for your next win.';
+    $('dailyModal').hidden = false; hud();
+  }, 1500);
+}
+function over() { $('overScore').textContent = score; $('overSub').textContent = 'Best: ' + best + ' · rounds: ' + round; $('overModal').hidden = false; }
+function restart() { round = 0; score = 0; lives = 3; $('overModal').hidden = true; $('dailyModal').hidden = true; nextRound(); }
+
+$('again').addEventListener('click', restart);
+$('hintBtn').addEventListener('click', peek);
+$('dailyBtn').addEventListener('click', () => { if (tried !== dayKey()) nextRound(true); });
+$('dailyAgain').addEventListener('click', restart);
+$('muteBtn').addEventListener('click', () => { muted = !muted; $('muteBtn').setAttribute('aria-pressed', muted); $('muteBtn').textContent = muted ? 'Sound off' : 'Sound on'; });
+$('helpBtn').addEventListener('click', () => { $('helpModal').hidden = false; });
+$('helpClose').addEventListener('click', () => { $('helpModal').hidden = true; });
+$('modeBtn').addEventListener('click', () => { cross = !cross; $('modeBtn').setAttribute('aria-pressed', cross); if (!answered) render(); });
+let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); if (target) render(); }, 150); });
+
+try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => ({ cross })); } catch (e) {}
+const boot = (d) => { if (d && d.cross) { cross = true; $('modeBtn').setAttribute('aria-pressed', 'true'); } layout(); nextRound(); $('helpModal').hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => { try { const S = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen; if (S) S.hide({ fadeOutDuration: 120 }); } catch (e) {} })); };
+if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot); else boot((window.claude && window.claude.hot && window.claude.hot.data) || {});
+})();
+</script>
+</body>
+</html>

@@ -693,7 +693,15 @@ async function keepAwake() { try { if ('wakeLock' in navigator && document.visib
 document.addEventListener('visibilitychange', keepAwake); document.addEventListener('pointerdown', keepAwake); keepAwake();
 
 try { window.claude && window.claude.hot && window.claude.hot.snapshot(() => ({ cross })); } catch (e) {}
-const boot = (d) => { if (d && d.cross) { cross = true; $('modeBtn').setAttribute('aria-pressed', 'true'); } layout(); nextRound(); $('helpModal').hidden = false;
+/* On every app open: first time ever, ask for a leaderboard name; after that the saved name is reused and quietly re-synced so the player stays on the board. */
+function startUp() {
+  const showHelp = () => { $('helpModal').hidden = false; };
+  const sync = () => lbSubmit(0, 0).then((r) => { if (r && r.badName) askName().then((ok) => { if (ok) lbSubmit(0, 0); }); });
+  if (!lbOn) { showHelp(); return; }
+  if (!pname) askName().then((ok) => { showHelp(); if (ok) sync(); });
+  else { showHelp(); sync(); }
+}
+const boot = (d) => { if (d && d.cross) { cross = true; $('modeBtn').setAttribute('aria-pressed', 'true'); } layout(); nextRound(); startUp();
   requestAnimationFrame(() => requestAnimationFrame(() => { try { const S = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen; if (S) S.hide({ fadeOutDuration: 120 }); } catch (e) {} })); };
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(boot); else boot((window.claude && window.claude.hot && window.claude.hot.data) || {});
 })();

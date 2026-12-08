@@ -426,7 +426,9 @@ function sfx(kind) {
 
 /* Rewarded ad. In the Android app this plays an AdMob rewarded video (native.js puts the plugin on window.Capacitor.Plugins.AdMob).
    In a plain browser it shows a placeholder so the game still runs. Replace the test ad unit with the real one from AdMob before release. */
-const AD = { testing: true, rewarded: 'ca-app-pub-3940256099942544/5224354917' };
+/* Real ad unit ids from AdMob. Any id left empty falls back to Google's test ad, so a missing id can never show a live ad by mistake. */
+const REAL_REWARDED = 'ca-app-pub-2676853052395822/3524430469', REAL_INTERSTITIAL = '';
+const AD = REAL_REWARDED ? { testing: false, rewarded: REAL_REWARDED } : { testing: true, rewarded: 'ca-app-pub-3940256099942544/5224354917' };
 /* Always ask first: the player opts in to every rewarded ad, and is told it is an ad before it plays. */
 function askAd(title, msg) {
   return new Promise((resolve) => {
@@ -457,7 +459,7 @@ function showRewardedAd(title) {
   });
 }
 /* Full-screen ad. Only ever shown at a natural break (when you start a new game after a game over), never mid-round, and only every INT_EVERY games. */
-const AD_INT = { testing: true, id: 'ca-app-pub-3940256099942544/1033173712' }, INT_EVERY = 3;
+const AD_INT = REAL_INTERSTITIAL ? { testing: false, id: REAL_INTERSTITIAL } : { testing: true, id: 'ca-app-pub-3940256099942544/1033173712' }, INT_EVERY = 3;
 function showInterstitial() {
   const A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
   if (!A) return Promise.resolve();
